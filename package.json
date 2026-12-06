@@ -8,7 +8,7 @@
       "url": "https://github.com/rooseveltframework/semantic-forms/graphs/contributors"
     }
   ],
-  "version": "5.3.19",
+  "version": "5.3.20",
   "files": [
     "dist",
     "semanticForms.scss",
@@ -35,7 +35,7 @@
   "readmeFilename": "README.md",
   "devDependencies": {
     "@jsdevtools/coverage-istanbul-loader": "3.0.5",
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "eslint-plugin-html": "8.2.1",
     "nyc": "18.0.0",
     "sass": "1.108.2",
