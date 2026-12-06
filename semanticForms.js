@@ -1,7 +1,7 @@
 const { createKeyboardShortcut, shortcutListener } = require('./lib/keyboardShortcuts.js')
 const { enhanceInput, handleUndoRedo, setInvalid, clearInvalid } = require('./lib/inputEnhancements.js')
 const { enhanceTabs } = require('./lib/tabs.js')
-const { setInkOffset } = require('./lib/helpers.js')
+const { setInkOffset, pruneInkOffsets } = require('./lib/helpers.js')
 
 // one observer per tree that has been handed to semanticForms, so that a shadow root gets its own without replacing the document's
 const observers = new WeakMap()
@@ -18,8 +18,14 @@ const pruneShortcuts = () => {
 // root: document or shadow root to search; defaults to the main document
 const semanticForms = (root = document) => {
   // do some feature detection so none of the JS executes if the browser is too old
-  if (typeof document.getElementsByClassName !== 'function' || typeof document.querySelector !== 'function' || !document.body.classList || !window.MutationObserver) {
+  if (typeof document.getElementsByClassName !== 'function' || typeof document.querySelector !== 'function' || !document.documentElement.classList || !window.MutationObserver) {
     console.warn('semantic-forms was loaded into an unsupported browser and will not execute.')
+    return
+  }
+
+  // called from a script in the <head>, there is no <body> to search or watch yet, so wait for one
+  if (!document.body) {
+    document.addEventListener('DOMContentLoaded', () => semanticForms(root), { once: true })
     return
   }
 
@@ -29,6 +35,7 @@ const semanticForms = (root = document) => {
     listeningForShortcuts = true
   }
   pruneShortcuts()
+  pruneInkOffsets()
 
   // progressively enhance form elements that have the semanticForms class
   const forms = root.querySelectorAll('form.semanticForms:not(.semanticFormsActive), table.semanticForms:not(.semanticFormsActive)')
@@ -43,11 +50,12 @@ const semanticForms = (root = document) => {
     // update each input in the semantic form
     const inputs = Array.from(form.querySelectorAll('input, textarea, select'))
     for (const input of inputs) {
-      enhanceInput(input, form)
+      // the field that comes back can be a different element, as when a text input is turned into a textarea, and that is the one the shortcut has to focus
+      const field = enhanceInput(input, form)
 
       // handle keyboard shortcuts
-      if (input.getAttribute('data-focus-key') !== null && !keyboardShortcuts.some(shortcut => shortcut.input === input)) {
-        const shortcut = createKeyboardShortcut(input, keyboardShortcuts)
+      if (field.getAttribute('data-focus-key') !== null && !keyboardShortcuts.some(shortcut => shortcut.input === field)) {
+        const shortcut = createKeyboardShortcut(field, keyboardShortcuts)
         keyboardShortcuts.push(shortcut)
       }
     }
@@ -62,17 +70,11 @@ const semanticForms = (root = document) => {
 
   // monitor changes to this tree and enhance new semanticForms forms that get added to it
   if (!observers.has(root)) {
+    // one rescan picks up everything added in the batch, so the first new form or table is enough to go on
+    const enhanceable = 'form, table.semanticForms'
     const observer = new window.MutationObserver(mutations => {
-      let stop = false
-      for (const mutation of mutations) {
-        for (const node of mutation.addedNodes) {
-          if (node.nodeName === 'FORM' || node?.querySelector?.('form')) {
-            semanticForms(root)
-            stop = true
-          }
-        }
-        if (stop) break
-      }
+      const added = mutations.some(mutation => Array.from(mutation.addedNodes).some(node => node.matches?.(enhanceable) || node.querySelector?.(enhanceable)))
+      if (added) semanticForms(root)
     })
 
     // a shadow root is observed directly; the document is observed through its body
@@ -82,16 +84,17 @@ const semanticForms = (root = document) => {
     // long standing name for the document's observer, kept for anything already using it
     if (root === document) window.semanticFormsObserver = observer
   }
+}
 
-  semanticForms.reinitialize = form => {
-    // with no form given this just rescans for forms that are not active yet
-    if (!form) return semanticForms(root)
+// enhances a form again, or with no form given rescans the document for forms that are not active yet. a document or shadow root can be passed in place of a form to rescan that tree instead
+semanticForms.reinitialize = target => {
+  if (!target) return semanticForms(document)
+  if (target.nodeType === window.Node.DOCUMENT_NODE || target.nodeType === window.Node.DOCUMENT_FRAGMENT_NODE) return semanticForms(target)
 
-    form.classList.remove('semanticFormsActive')
+  target.classList.remove('semanticFormsActive')
 
-    // the form knows which tree it belongs to, so a form in a shadow root reinitializes there
-    semanticForms(form.getRootNode())
-  }
+  // the form knows which tree it belongs to, so a form in a shadow root reinitializes there
+  semanticForms(target.getRootNode())
 }
 
 // marks a field invalid with a message saying why, or clears that: see the docs for setInvalid

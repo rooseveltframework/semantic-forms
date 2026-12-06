@@ -436,6 +436,16 @@ test.describe('semantic forms', () => {
       await expect(container.locator('dt label')).toBeVisible()
     })
 
+    test('should not let a long label squeeze its checkbox or radio narrower than the others in its group', async ({ page }) => {
+      for (const group of ['.checkboxes', '.radios']) {
+        const widths = await page.locator(group).nth(0).locator('ul').evaluate(ul => {
+          ul.querySelector('li:nth-child(2) label').textContent = 'A label long enough that it has to wrap onto a second line, because it does not fit beside its control on one line '.repeat(3)
+          return [...ul.querySelectorAll('input')].map(input => input.getBoundingClientRect().width)
+        })
+        expect(new Set(widths).size, `${group} controls should all be the same width, got ${widths}`).toBe(1)
+      }
+    })
+
     test('should properly stylize single checkboxes and radios', async ({ page }) => {
       await expect(page.locator('.singleCheckbox').nth(0)).toHaveCSS('display', 'grid')
       await expect(page.locator('.singleRadio').nth(0)).toHaveCSS('display', 'grid')
@@ -679,6 +689,19 @@ test.describe('semantic forms', () => {
       await tabs(page).nth(1).click()
       await expect(tabs(page).nth(0)).toHaveAttribute('tabindex', '-1')
       await expect(tabs(page).nth(1)).toHaveAttribute('tabindex', '0')
+    })
+
+    test('should move between tabs with the arrow keys inside a shadow root', async ({ page }) => {
+      const selected = await page.evaluate(() => {
+        const root = document.body.appendChild(document.createElement('div')).attachShadow({ mode: 'open' })
+        root.innerHTML = '<form class="semanticForms"><div class="tabs"><fieldset><legend>One</legend></fieldset><fieldset><legend>Two</legend></fieldset></div></form>'
+        window.semanticForms(root)
+        const tabs = root.querySelectorAll('[role=tab]')
+        tabs[0].focus()
+        tabs[0].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+        return Array.from(tabs, tab => tab.getAttribute('aria-selected'))
+      })
+      expect(selected).toEqual(['false', 'true'])
     })
 
     test('should move between tabs with the arrow keys', async ({ page }) => {
@@ -1114,6 +1137,22 @@ test.describe('semantic forms', () => {
 
       await page.evaluate(() => { document.querySelector('#prefilled').readOnly = true })
       await expect(button).toHaveCSS('display', 'none')
+    })
+
+    test('should undo and redo clearing a textarea, telling listeners each time', async ({ page }) => {
+      await addForm(page, '<form class="semanticForms" id="undo-form"><dl><div><dt><label for="undo-area">Notes</label></dt><dd><textarea id="undo-area" name="undo-area">hello</textarea></dd></div></dl></form>')
+      const area = page.locator('#undo-area')
+      await expect(area).toContainClass('semanticform')
+      await area.focus()
+      await page.locator('#semanticFormsClearButton_undo-area').click()
+      await expect(area).toHaveValue('')
+
+      const events = await trackToggleEvents(page, '#undo-area')
+      await page.keyboard.press('ControlOrMeta+z')
+      await expect(area).toHaveValue('hello')
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+z' : 'Control+y')
+      await expect(area).toHaveValue('')
+      expect(await events()).toEqual(['input', 'input'])
     })
 
     test('should not throw when undoing on a field that has no clear button', async ({ page }) => {
@@ -1901,6 +1940,18 @@ test.describe('semantic forms', () => {
     })
   })
 
+  test.describe('the reinitialize api after a shadow root', () => {
+    test('should still rescan the document with no arguments once a shadow root has been enhanced', async ({ page }) => {
+      await page.evaluate(() => {
+        window.semanticForms(document.body.appendChild(document.createElement('div')).attachShadow({ mode: 'open' }))
+        window.semanticFormsObserver.disconnect()
+        document.body.insertAdjacentHTML('beforeend', '<form class="semanticForms" id="after-shadow"><dl><div><dt><label for="after-shadow-field">Field</label></dt><dd><input id="after-shadow-field" name="after-shadow-field" type="text"></dd></div></dl></form>')
+        window.semanticForms.reinitialize()
+      })
+      await expect(page.locator('#after-shadow')).toContainClass('semanticFormsActive')
+    })
+  })
+
   test.describe('unsupported browsers', () => {
     test('should warn and leave forms untouched when a required feature is missing', async ({ page }) => {
       const warnings = []
@@ -1941,8 +1992,8 @@ test.describe('semantic forms', () => {
 
     test('should fall back to the default modifier on an unrecognized platform', async ({ page }) => {
       await openDemoOn(page, 'SomeUnknownPlatform')
-      // with no operating system detected there is no symbol to show, but the shortcut still renders
-      await expect(page.locator('#keyboard_shortcuts .focus-key kbd').nth(0)).toHaveText(/P$/)
+      // with no operating system detected the default modifier is the meta key, named in words since there is no platform symbol to show for it
+      await expect(page.locator('#keyboard_shortcuts .focus-key kbd').nth(0)).toHaveText('Meta P')
     })
 
     test('should use windows modifier symbols on windows', async ({ page }) => {
@@ -2086,6 +2137,119 @@ test.describe('semantic forms', () => {
         </form>`)
 
       await expect.poll(() => warnings.some(warning => warning.includes('data-max-rows'))).toBe(true)
+    })
+  })
+
+  test.describe('unusual fields', () => {
+    test('should carry on enhancing a form past a file input the user cannot change', async ({ page }) => {
+      const errors = []
+      page.on('pageerror', error => errors.push(error.message))
+
+      await addForm(page, `
+        <form class="semanticForms" id="locked-file-form"><dl>
+          <div><dt><label for="disabled-file">Disabled</label></dt><dd><input type="file" id="disabled-file" name="disabled-file" disabled></dd></div>
+          <div><dt><label for="readonly-file">Read only</label></dt><dd><input type="file" id="readonly-file" name="readonly-file" readonly></dd></div>
+          <div><dt><label for="after-file">After</label></dt><dd><input type="text" id="after-file" name="after-file"></dd></div>
+        </dl></form>`)
+
+      await expect(page.locator('#after-file')).toContainClass('semanticform')
+      await expect(page.locator('#locked-file-form button.clear')).toHaveCount(1) // only the text field's
+      expect(errors).toEqual([])
+    })
+
+    test('should enhance a single checkbox or radio whose surrounding elements have ids', async ({ page }) => {
+      const errors = watchConsole(page, 'error')
+      await addForm(page, `
+        <form class="semanticForms" id="lone-box-form"><dl id="lone-box-list">
+          <div id="lone-box-wrapper"><dt><label for="lone-box">Agree</label></dt><dd><input type="checkbox" id="lone-box" name="lone-box"></dd></div>
+          <dt><label for="lone-radio">Only option</label></dt><dd><input type="radio" id="lone-radio" name="lone-radio"></dd>
+        </dl></form>`)
+
+      await expect(page.locator('#lone-box')).toContainClass('semanticform')
+      await expect(page.locator('#lone-radio')).toContainClass('semanticform')
+      await expect(page.locator('#lone-box').locator('..')).toContainClass('singleCheckbox')
+      expect(errors.filter(error => error.includes('semantic-forms'))).toEqual([])
+    })
+
+    test('should give each field without an id its own invalid message', async ({ page }) => {
+      await addForm(page, '<form class="semanticForms" id="anon-form"><p><input name="anon-one"></p><p><input name="anon-two"></p></form>')
+      await expect(page.locator('#anon-form')).toContainClass('semanticFormsActive')
+      await page.evaluate(() => {
+        const [one, two] = document.querySelectorAll('#anon-form input')
+        window.semanticForms.setInvalid(one, 'First is wrong.')
+        window.semanticForms.setInvalid(two, 'Second is wrong.')
+      })
+      const messages = page.locator('#anon-form .semanticFormsInvalidText')
+      await expect(messages).toHaveText(['First is wrong.', 'Second is wrong.'])
+      const ids = await page.locator('#anon-form input').evaluateAll(inputs => inputs.map(input => input.getAttribute('aria-describedby')))
+      expect(new Set(ids).size).toBe(2)
+
+      await page.evaluate(() => window.semanticForms.clearInvalid(document.querySelector('#anon-form input')))
+      await expect(messages).toHaveText(['Second is wrong.'])
+    })
+
+    test('should size a textarea that starts out hidden once it is shown, and again when its width changes', async ({ page }) => {
+      await addForm(page, `
+        <form class="semanticForms" id="hidden-area-form"><div class="tabs">
+          <fieldset><legend>First</legend></fieldset>
+          <fieldset><legend>Second</legend><dl><div><dt><label for="hidden-area">Notes</label></dt><dd><textarea id="hidden-area" name="hidden-area">${'one\n'.repeat(7)}eight</textarea></dd></div></dl></fieldset>
+        </div></form>`)
+      const area = page.locator('#hidden-area')
+      await expect(area).toContainClass('semanticform')
+
+      await page.locator('#hidden-area-form [role=tab]').nth(1).click()
+      await expect(area).toHaveAttribute('rows', '8')
+
+      // one long line wraps onto more rows the narrower the field gets
+      await area.fill('word '.repeat(60))
+      const wide = Number(await area.getAttribute('rows'))
+      await area.evaluate(field => { field.closest('dl').style.width = '200px' })
+      await expect.poll(async () => Number(await area.getAttribute('rows'))).toBeGreaterThan(wide)
+    })
+
+    test('should enhance a semanticForms table added to the page on its own', async ({ page }) => {
+      await addForm(page, '<table class="semanticForms" id="added-table"><tr><td>cell</td></tr></table>')
+      await expect(page.locator('#added-table')).toContainClass('semanticFormsActive')
+    })
+  })
+
+  test.describe('keyboard shortcuts', () => {
+    test('should focus a field turned into a textarea by data-auto-grow', async ({ page }) => {
+      const errors = []
+      page.on('pageerror', error => errors.push(error.message))
+      await addForm(page, '<form class="semanticForms" id="grow-key-form"><dl><div><dt><label for="grow-key">Grows</label></dt><dd><input type="text" id="grow-key" name="grow-key" data-auto-grow data-focus-key="g"></dd></div></dl></form>')
+
+      await expect(page.locator('#grow-key-form .focus-key')).toHaveCount(1)
+      await page.keyboard.press('ControlOrMeta+G')
+      await expect(page.locator('textarea#grow-key')).toBeFocused()
+      expect(errors).toEqual([])
+    })
+
+    test('should honor the opt, cmd and win names for modifiers', async ({ page }) => {
+      await addForm(page, `
+        <form class="semanticForms" id="alias-form"><dl>
+          <div><dt><label for="opt-key">Opt</label></dt><dd><input type="text" id="opt-key" name="opt-key" data-focus-key="k" data-focus-modifier="opt"></dd></div>
+          <div><dt><label for="cmd-key">Cmd</label></dt><dd><input type="text" id="cmd-key" name="cmd-key" data-focus-key="j" data-focus-modifier="cmd"></dd></div>
+          <div><dt><label for="win-key">Win</label></dt><dd><input type="text" id="win-key" name="win-key" data-focus-key="h" data-focus-modifier="win"></dd></div>
+        </dl></form>`)
+      await expect(page.locator('#alias-form .focus-key')).toHaveCount(3)
+
+      await page.keyboard.press('Alt+K')
+      await expect(page.locator('#opt-key')).toBeFocused()
+      await page.keyboard.press('Meta+J')
+      await expect(page.locator('#cmd-key')).toBeFocused()
+      await page.keyboard.press('Meta+H')
+      await expect(page.locator('#win-key')).toBeFocused()
+    })
+
+    test('should not fire a shortcut when another modifier is held as well', async ({ page }) => {
+      await addForm(page, '<form class="semanticForms" id="extra-mod-form"><dl><div><dt><label for="extra-mod">Extra</label></dt><dd><input type="text" id="extra-mod" name="extra-mod" data-focus-key="m"></dd></div></dl></form>')
+      await expect(page.locator('#extra-mod-form .focus-key')).toHaveCount(1)
+
+      await page.keyboard.press('ControlOrMeta+Alt+M')
+      await expect(page.locator('#extra-mod')).not.toBeFocused()
+      await page.keyboard.press('ControlOrMeta+M')
+      await expect(page.locator('#extra-mod')).toBeFocused()
     })
   })
 

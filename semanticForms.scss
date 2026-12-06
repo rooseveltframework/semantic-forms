@@ -249,6 +249,11 @@
               display: flex;
               align-items: center;
               gap: 5px;
+
+              // keep a long label from squeezing its checkbox or radio narrower than the others
+              & > input {
+                flex-shrink: 0;
+              }
             }
           }
 

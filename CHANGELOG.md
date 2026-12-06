@@ -1,3 +1,22 @@
+## 5.3.20
+
+- Fixed a checkbox or radio in a group being drawn narrower than the others when its label was long enough to wrap. The label was squeezing the control to make room for itself.
+- Fixed a disabled or `readonly` file input throwing an error that left every field after it in the form unenhanced.
+- Fixed a field with both `data-auto-grow` and `data-focus-key` throwing an error, and its shortcut focusing nothing.
+- Fixed a single checkbox or radio being reported as having no label, and left unenhanced, when the `<dl>` or `<div>` around it had an `id`.
+- Fixed the `opt` and `cmd` focus modifiers being accepted but never working. `win` is now accepted too, as another name for `meta`.
+- Fixed a keyboard shortcut also firing when another modifier was held alongside its own, so a shortcut on ctrl no longer fires for ctrl and alt together.
+- Fixed a shortcut's hint reading `undefined` on an operating system that could not be detected. It now says `Meta`.
+- Fixed the arrow keys not moving between tabs inside a shadow root.
+- Fixed a `table.semanticForms` added to the page after it loaded not being enhanced unless a form was added with it.
+- Fixed undo not restoring a textarea emptied by its clear button, and redo never working for any field. Both now fire an `input` event, so autosizing and the app's own listeners hear about the change.
+- Fixed `semanticForms.reinitialize()` with no form rescanning the last shadow root passed to `semanticForms` rather than the document. It can now also be given a document or shadow root to rescan.
+- Fixed fields without an `id` sharing one message when `setInvalid` was called on more than one of them.
+- Fixed an autosizing textarea that started out hidden, such as one in a tab not yet shown, getting the wrong number of rows. Textareas are now resized when their width changes too, such as when the window is resized.
+- Fixed `semanticForms()` throwing when called from a script in the `<head>`. It now waits for the page to load.
+- Fixed forms removed from the page before they were scrolled into view being kept in memory, and a web font that started loading later in the page's life not causing its forms to be measured again.
+- Updated dependencies.
+
 ## 5.3.19
 
 - Fixed a vertical tab strip changing width, moving the panels beside it, when its widest tab was hovered or selected. A tab now reaching the strip's edge takes the inset into its padding, so its label stays put and lines up with the others.
