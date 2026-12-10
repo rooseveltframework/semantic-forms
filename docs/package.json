@@ -11,7 +11,7 @@
     "roosevelt": "0.34.8",
     "semantic-forms": "../",
     "sass": "1.108.2",
-    "teddy": "2.3.4",
+    "teddy": "2.3.5",
     "webpack": "5.113.0"
   },
   "devDependencies": {
