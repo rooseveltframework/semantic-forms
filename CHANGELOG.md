@@ -1,3 +1,8 @@
+## 5.3.21
+
+- Added tooltips, a separate entry point at `semantic-forms/tooltips` that shows an element's `title` as a styled tooltip instead of the browser's own. It works with or without the rest of Semantic Forms.
+- Updated dependencies.
+
 ## 5.3.20
 
 - Fixed a checkbox or radio in a group being drawn narrower than the others when its label was long enough to wrap. The label was squeezing the control to make room for itself.

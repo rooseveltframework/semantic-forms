@@ -13,6 +13,10 @@ document.body.classList.replace('no-js', 'js')
 window.semanticForms = require('semantic-forms')
 window.semanticForms()
 
+// the tooltips are a separate entry point. the docs turn them on only for the demo on their own page, so the other pages show what the library does without them
+const tooltipsDemo = document.getElementById('tooltips-demo')
+if (tooltipsDemo) require('semantic-forms/tooltips')({ root: tooltipsDemo })
+
 // dark mode / light mode
 function toggleDarkMode (mode) {
   document.body.classList.remove('light', 'dark')

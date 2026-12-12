@@ -1,0 +1,190 @@
+// tooltips: one popover placed with css anchor positioning. see semanticFormsTooltips.js
+//
+// it stands alone, so it is built to its own file, dist/semantic-forms-tooltips.css, and works with or without the rest of semantic-forms
+
+// the colours, set at zero specificity on the page so that an app overriding one with any selector of its own wins, as with the rest of the library's variables. the tooltip is outside any form, so it follows the page's mode: the system's, or the dark or light class on the root
+:where(:root) {
+  --semanticFormsTooltipBgColor: #333;
+  --semanticFormsTooltipTextColor: #fff;
+  --semanticFormsTooltipFontSize: 14px;
+  --semanticFormsTooltipMaxWidth: 350px;
+}
+
+@mixin dark-mode {
+  --semanticFormsTooltipBgColor: #e8e8e8;
+  --semanticFormsTooltipTextColor: #000;
+}
+
+@media (prefers-color-scheme: dark) {
+  :where(:root:not(.light)) {
+    @include dark-mode;
+  }
+}
+
+:where(:root.dark) {
+  @include dark-mode;
+}
+
+@keyframes semanticFormsTooltipFadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+// the popover is only positioned; what is drawn is the box inside it
+#semanticFormsTooltip {
+  position-area: top span-all;
+  justify-self: anchor-center; // centered on the element, kept on the page
+  position-try-fallbacks: flip-block;
+  position-visibility: anchors-visible; // hidden while its element is scrolled out of view
+  inset: auto;
+  max-width: min(var(--semanticFormsTooltipMaxWidth), calc(100vw - 10px));
+  margin: 0 5px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--semanticFormsTooltipTextColor);
+  font-family: inherit;
+  overflow: visible;
+
+  // fades in over 300ms as it opens and out over 250ms as it closes, staying drawn in the top layer while it fades out where the browser can transition overlay. the pointer goes straight through it to whatever is under it, so it hides as soon as the pointer is off its element, even onto the tooltip
+  //
+  // the fade in is an animation of the frame inside rather than a transition of the popover from @starting-style: firefox holds any fade in of the popover itself at its start for as long as the popover sits in a position-try fallback, so a tooltip flipped for lack of room never appeared. a tooltip reopened while it is still fading out turns its fade out around instead, over the same 300ms
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s, overlay 0.25s allow-discrete, display 0.25s allow-discrete;
+
+  &:popover-open {
+    opacity: 1;
+    transition-duration: 0.3s;
+
+    .semanticFormsTooltipFrame {
+      animation: semanticFormsTooltipFadeIn 0.3s;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+
+    &:popover-open .semanticFormsTooltipFrame {
+      animation: none;
+    }
+  }
+
+  &[data-placement="bottom"] {
+    position-area: bottom span-all;
+  }
+
+  &[data-placement="left"],
+  &[data-placement="right"] {
+    place-self: anchor-center auto; // centered beside the element
+    position-try-fallbacks: flip-inline;
+    margin: 5px 0;
+  }
+
+  &[data-placement="left"] {
+    position-area: left span-all;
+  }
+
+  &[data-placement="right"] {
+    position-area: right span-all;
+  }
+}
+
+// the gap between the tooltip and its element, which the arrow points across, and the arrow, drawn on the side of the tooltip that faces its element
+//
+// the built css has each side written out, so it needs no sass
+@mixin side($side) {
+  @if $side == top {
+    .semanticFormsTooltipFrame {
+      padding: 0 0 10px;
+    }
+
+    .semanticFormsTooltipBox::after {
+      inset: 100% auto auto calc(50% - 8px);
+      border-width: 8px 8px 0;
+      border-color: var(--semanticFormsTooltipBgColor) transparent transparent;
+    }
+  } @else if $side == bottom {
+    .semanticFormsTooltipFrame {
+      padding: 10px 0 0;
+    }
+
+    .semanticFormsTooltipBox::after {
+      inset: auto auto 100% calc(50% - 8px);
+      border-width: 0 8px 8px;
+      border-color: transparent transparent var(--semanticFormsTooltipBgColor);
+    }
+  } @else if $side == left {
+    .semanticFormsTooltipFrame {
+      padding: 0 10px 0 0;
+    }
+
+    .semanticFormsTooltipBox::after {
+      inset: calc(50% - 8px) auto auto 100%;
+      border-width: 8px 0 8px 8px;
+      border-color: transparent transparent transparent var(--semanticFormsTooltipBgColor);
+    }
+  } @else if $side == right {
+    .semanticFormsTooltipFrame {
+      padding: 0 0 0 10px;
+    }
+
+    .semanticFormsTooltipBox::after {
+      inset: calc(50% - 8px) 100% auto auto;
+      border-width: 8px 8px 8px 0;
+      border-color: transparent var(--semanticFormsTooltipBgColor) transparent transparent;
+    }
+  }
+}
+
+#semanticFormsTooltip .semanticFormsTooltipBox {
+  position: relative;
+  padding: 5px 9px;
+  border-radius: 4px;
+  background-color: var(--semanticFormsTooltipBgColor);
+  font-size: var(--semanticFormsTooltipFontSize);
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: break-word;
+
+  &::after {
+    content: "";
+    position: absolute;
+    border: 8px solid transparent;
+  }
+}
+
+// data-side is the side it was placed on, which semanticFormsTooltips.js measures in browsers without anchored container queries
+@each $side in top, bottom, left, right {
+  #semanticFormsTooltip[data-side="#{$side}"] {
+    @include side($side);
+  }
+}
+
+// where anchored container queries work, data-side stays the side asked for and these turn the arrow around when the tooltip is flipped for lack of room. they come after the rules above, whose selectors weigh the same, so they win when it is flipped
+@supports (container-type: anchored) {
+  #semanticFormsTooltip {
+    container-type: anchored;
+  }
+
+  @container anchored(fallback: flip-block) {
+    #semanticFormsTooltip[data-side="top"] {
+      @include side(bottom);
+    }
+
+    #semanticFormsTooltip[data-side="bottom"] {
+      @include side(top);
+    }
+  }
+
+  @container anchored(fallback: flip-inline) {
+    #semanticFormsTooltip[data-side="left"] {
+      @include side(right);
+    }
+
+    #semanticFormsTooltip[data-side="right"] {
+      @include side(left);
+    }
+  }
+}
