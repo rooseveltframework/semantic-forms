@@ -1,3 +1,8 @@
+## 5.3.22
+
+- Added `delay` and `skip` options to the tooltips. `delay` waits the given number of milliseconds before showing a tooltip on hover or keyboard focus, and `skip` is a selector for elements that keep the browser's own title tooltip, such as `'[data-semantic-forms-clear]'` for the clear buttons.
+- Fixed a bug preventing a tooltip's arrow from pointing at the middle of its element when the tooltip is pushed in from the edge of the window.
+
 ## 5.3.21
 
 - Added tooltips, a separate entry point at `semantic-forms/tooltips` that shows an element's `title` as a styled tooltip instead of the browser's own. It works with or without the rest of Semantic Forms.

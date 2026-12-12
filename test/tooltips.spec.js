@@ -213,6 +213,21 @@ test.describe('tooltips', () => {
       if (overlay) expect(fading.opacity).toBeGreaterThan(0)
     })
 
+    test('should point the arrow at its element when the tooltip is pushed in from the edge of the window', async ({ page }) => {
+      await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<button type="button" id="edgy" title="A long title that will not fit centred over a button this close to the edge" style="position: absolute; top: 200px; left: 40px">E</button>'))
+      await page.locator('#edgy').hover()
+      await expect(tooltip(page)).toHaveCSS('opacity', '1')
+      const { arrow, element, box } = await page.evaluate(() => {
+        const box = document.querySelector('#semanticFormsTooltip .semanticFormsTooltipBox')
+        const rect = box.getBoundingClientRect()
+        const element = document.getElementById('edgy').getBoundingClientRect()
+        return { arrow: rect.left + parseFloat(window.getComputedStyle(box, '::after').left) + 8, element: element.left + element.width / 2, box: rect.left + rect.width / 2 }
+      })
+      // the tooltip's own middle is well to the right of the button, and the arrow isn't there
+      expect(box - element).toBeGreaterThan(50)
+      expect(Math.abs(arrow - element)).toBeLessThan(2)
+    })
+
     for (const placement of ['bottom', 'left', 'right']) {
       test(`should place a tooltip ${placement === 'bottom' ? 'below' : `on the ${placement} of`} its element when asked`, async ({ page }) => {
         await page.evaluate(placement => document.getElementById('plain').setAttribute('data-tooltip-placement', placement), placement)
@@ -329,6 +344,52 @@ test.describe('tooltips', () => {
       await page.waitForTimeout(100)
       await expect(tooltip(page)).toHaveCount(0)
       await expect(page.locator('#plain')).toHaveAttribute('title', 'Plain title')
+    })
+  })
+
+  test.describe('options', () => {
+    test('should wait for the delay before showing, with the title off meanwhile, and show nothing if the pointer leaves first', async ({ page }) => {
+      await openFixture(page, { scripts: ['tooltips'], tooltipsOptions: '{ delay: 400 }', body: plainMarkup })
+      await page.locator('#plain').hover()
+      await expect(page.locator('#plain')).not.toHaveAttribute('title')
+      await page.waitForTimeout(150)
+      expect(await isOpen(page)).toBe(false)
+      await expect.poll(() => isOpen(page)).toBe(true)
+      await expect(tooltipText(page)).toHaveText('Plain title')
+
+      await moveAway(page)
+      await page.locator('#icon').hover()
+      await page.waitForTimeout(150)
+      await moveAway(page)
+      await expect(page.locator('#icon')).toHaveAttribute('title', 'Settings')
+      await page.waitForTimeout(400)
+      expect(await isOpen(page)).toBe(false)
+    })
+
+    test('should wait for the delay on keyboard focus too, and show nothing if focus leaves first', async ({ page }) => {
+      await openFixture(page, { scripts: ['tooltips'], tooltipsOptions: '{ delay: 400 }', body: plainMarkup })
+      await page.keyboard.press('Tab')
+      await page.waitForTimeout(150)
+      expect(await isOpen(page)).toBe(false)
+      await expect.poll(() => isOpen(page)).toBe(true)
+      await page.keyboard.press('Tab')
+      await expect(page.locator('#plain')).toHaveAttribute('title', 'Plain title')
+      await page.waitForTimeout(150)
+      await page.keyboard.press('Shift+Tab')
+      await page.waitForTimeout(150)
+      await page.keyboard.press('Tab')
+      await page.waitForTimeout(500)
+      // focus is on the icon link now, whose tooltip shows; the button's never did
+      await expect(tooltipText(page)).toHaveText('Settings')
+    })
+
+    test('should leave elements matching skip to the browser', async ({ page }) => {
+      await openFixture(page, { scripts: ['forms', 'tooltips'], tooltipsOptions: '{ skip: \'[data-semantic-forms-clear]\' }', body: formMarkup })
+      await page.locator('#name').hover()
+      await expect(tooltipText(page)).toHaveText('Your full name')
+      await page.locator('#semanticFormsClearButton_name').hover()
+      await expect.poll(() => isOpen(page)).toBe(false)
+      await expect(page.locator('#semanticFormsClearButton_name')).toHaveAttribute('title', 'Clear field')
     })
   })
 
