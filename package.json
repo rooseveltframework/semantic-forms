@@ -1,6 +1,7 @@
 {
   "name": "semantic-forms",
   "description": "🎯 A pattern library of forms based on semantic HTML enhanced with a modern UX.",
+  "version": "5.3.21",
   "author": "Roosevelt Framework Team <rooseveltframework@gmail.com>",
   "contributors": [
     {
@@ -8,14 +9,28 @@
       "url": "https://github.com/rooseveltframework/semantic-forms/graphs/contributors"
     }
   ],
-  "version": "5.3.20",
-  "files": [
-    "dist",
-    "semanticForms.scss",
-    "styles",
-    "docs/statics",
-    "*.md"
+  "license": "CC-BY-4.0",
+  "homepage": "https://rooseveltframework.org/docs/semantic-forms/latest",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rooseveltframework/semantic-forms.git"
+  },
+  "funding": "https://www.paypal.com/donate/?hosted_button_id=2L2X8GRXZCGJ6",
+  "keywords": [
+    "semantic",
+    "forms",
+    "float",
+    "label",
+    "semantic html",
+    "form",
+    "pattern library",
+    "float label",
+    "progressive enhancement",
+    "ui",
+    "css",
+    "roosevelt"
   ],
+  "main": "semanticForms.js",
   "exports": {
     ".": {
       "sass": "./semanticForms.scss",
@@ -24,39 +39,37 @@
     },
     "./min": {
       "default": "./dist/semantic-forms.min.mjs"
+    },
+    "./tooltips": {
+      "sass": "./semanticFormsTooltips.scss",
+      "import": "./dist/semantic-forms-tooltips.mjs",
+      "require": "./dist/semantic-forms-tooltips.cjs"
+    },
+    "./tooltips/min": {
+      "default": "./dist/semantic-forms-tooltips.min.mjs"
     }
   },
-  "homepage": "https://rooseveltframework.org/docs/semantic-forms/latest",
-  "license": "CC-BY-4.0",
+  "files": [
+    "dist",
+    "semanticForms.scss",
+    "semanticFormsTooltips.scss",
+    "styles",
+    "docs/statics",
+    "*.md"
+  ],
   "engines": {
     "node": ">=22.0.0"
   },
-  "main": "semanticForms.js",
-  "readmeFilename": "README.md",
   "devDependencies": {
     "@jsdevtools/coverage-istanbul-loader": "3.0.5",
-    "@playwright/test": "1.65.2",
+    "@playwright/test": "1.66.0",
     "eslint-plugin-html": "8.2.1",
     "nyc": "18.0.0",
-    "sass": "1.108.2",
+    "sass": "1.109.0",
     "standard": "17.1.2",
     "terser-webpack-plugin": "5.6.1",
     "webpack": "5.113.0",
-    "webpack-cli": "7.3.1"
-  },
-  "scripts": {
-    "prepare": "npm run build",
-    "build": "webpack && sass semanticForms.scss dist/semantic-forms.css",
-    "watch": "webpack && sass --watch semanticForms.scss dist/semantic-forms.css",
-    "d": "node --watch-path=semanticForms.js --watch-path=lib --watch-path=semanticForms.scss --watch-path=styles --watch-path=docs/statics dev-server.js",
-    "dev": "node --watch-path=semanticForms.js --watch-path=lib --watch-path=semanticForms.scss --watch-path=styles --watch-path=docs/statics dev-server.js",
-    "development": "node --watch-path=semanticForms.js --watch-path=lib --watch-path=semanticForms.scss --watch-path=styles --watch-path=docs/statics dev-server.js",
-    "lint": "standard && standard --plugin html docs/statics/pages/*.html",
-    "lint-fix": "standard --fix && standard --plugin html docs/statics/pages/*.html --fix",
-    "test": "npm run build && playwright test",
-    "test-visual": "playwright test --config=playwright.visual.config.js",
-    "test-visual-docker": "node visual-tests.js",
-    "coverage": "webpack --env coverage && sass semanticForms.scss dist/semantic-forms.css && nyc playwright test && npm run build"
+    "webpack-cli": "7.3.3"
   },
   "standard": {
     "ignore": [
@@ -67,6 +80,7 @@
   "nyc": {
     "include": [
       "semanticForms.js",
+      "semanticFormsTooltips.js",
       "lib/**/*.js"
     ],
     "reporter": [
@@ -74,15 +88,18 @@
       "html"
     ]
   },
-  "repository": {
-    "type": "git",
-    "url": "git://github.com/rooseveltframework/semantic-forms.git"
-  },
-  "keywords": [
-    "semantic",
-    "forms",
-    "float",
-    "label"
-  ],
-  "funding": "https://www.paypal.com/donate/?hosted_button_id=2L2X8GRXZCGJ6"
+  "scripts": {
+    "d": "node --watch-path=semanticForms.js --watch-path=semanticFormsTooltips.js --watch-path=lib --watch-path=semanticForms.scss --watch-path=semanticFormsTooltips.scss --watch-path=styles --watch-path=docs/statics dev-server.js",
+    "dev": "node --watch-path=semanticForms.js --watch-path=semanticFormsTooltips.js --watch-path=lib --watch-path=semanticForms.scss --watch-path=semanticFormsTooltips.scss --watch-path=styles --watch-path=docs/statics dev-server.js",
+    "development": "node --watch-path=semanticForms.js --watch-path=semanticFormsTooltips.js --watch-path=lib --watch-path=semanticForms.scss --watch-path=semanticFormsTooltips.scss --watch-path=styles --watch-path=docs/statics dev-server.js",
+    "build": "webpack && sass semanticForms.scss:dist/semantic-forms.css semanticFormsTooltips.scss:dist/semantic-forms-tooltips.css",
+    "watch": "webpack && sass --watch semanticForms.scss:dist/semantic-forms.css semanticFormsTooltips.scss:dist/semantic-forms-tooltips.css",
+    "prepare": "npm run build",
+    "lint": "standard && standard --plugin html docs/statics/pages/*.html",
+    "lint-fix": "standard --fix && standard --plugin html docs/statics/pages/*.html --fix",
+    "test": "npm run build && playwright test",
+    "test-visual": "playwright test --config=playwright.visual.config.js",
+    "test-visual-docker": "node visual-tests.js",
+    "coverage": "webpack --env coverage && sass semanticForms.scss:dist/semantic-forms.css semanticFormsTooltips.scss:dist/semantic-forms-tooltips.css && nyc playwright test && npm run build"
+  }
 }

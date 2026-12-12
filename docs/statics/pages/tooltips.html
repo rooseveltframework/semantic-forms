@@ -1,0 +1,94 @@
+<include src="layouts/main">
+  <arg pageTitle>Semantic Forms — Tooltips</arg>
+  <arg pageContent>
+    <article>
+      <p><a href="/usage.html">← Usage</a></p>
+
+      <h2 id="tooltips">Tooltips</h2>
+
+      <p>Semantic Forms can show an element's <code>title</code> as a styled tooltip instead of the browser's own. It is a separate entry point that works on any markup, with or without the rest of Semantic Forms, and it improves the titles Semantic Forms itself sets: the clear button, the password toggle, help icons and keyboard shortcut hints.</p>
+
+      <p>Browsers without <a href="https://developer.mozilla.org/en-US/docs/Web/API/Popover_API">popovers</a> or <a href="https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_anchor_positioning">CSS anchor positioning</a> keep the browser's own title tooltips.</p>
+
+      <p>Hover or focus these to try it:</p>
+
+      <div id="tooltips-demo">
+        <form class="semanticForms">
+          <dl>
+            <div>
+              <dt><label for="tooltip-demo-password">Password</label></dt>
+              <dd><input type="password" id="tooltip-demo-password" name="tooltip-demo-password" value="hunter2"></dd>
+            </div>
+            <div>
+              <dt><label for="tooltip-demo-help" data-show-help-icon>Help icon</label></dt>
+              <dd><input type="text" id="tooltip-demo-help" name="tooltip-demo-help" title="This text is in a tooltip" data-focus-key="u"></dd>
+            </div>
+          </dl>
+          <menu>
+            <li><button type="button" title="A tooltip on top">Top</button></li>
+            <li><button type="button" title="A tooltip below" data-tooltip-placement="bottom">Bottom</button></li>
+            <li><button type="button" title="A tooltip on the left" data-tooltip-placement="left">Left</button></li>
+            <li><button type="button" title="A tooltip on the right" data-tooltip-placement="right">Right</button></li>
+          </menu>
+        </form>
+      </div>
+
+      <h3 id="use">Use</h3>
+
+      <p>Include <code>dist/semantic-forms-tooltips.css</code>, then turn the tooltips on:</p>
+
+      <pre><code class='language-javascript'>import semanticFormsTooltips from 'semantic-forms/tooltips'
+semanticFormsTooltips()</code></pre>
+
+      <p>The same builds are available as for the rest of the library:</p>
+
+      <ul>
+        <li><code>dist/semantic-forms-tooltips.cjs</code>: CommonJS bundle: <code>const semanticFormsTooltips = require('semantic-forms/tooltips')</code></li>
+        <li><code>dist/semantic-forms-tooltips.js</code> and <code>dist/semantic-forms-tooltips.min.js</code>: Standalone bundles that can be included via <code><!--#<script>--></code> tags. They declare a global variable called <code>semanticFormsTooltips</code></li>
+        <li><code>dist/semantic-forms-tooltips.mjs</code>: ES module: <code>import semanticFormsTooltips from 'semantic-forms/tooltips'</code></li>
+        <li><code>dist/semantic-forms-tooltips.min.mjs</code>: Minified ES module: <code>import semanticFormsTooltips from 'semantic-forms/tooltips/min'</code></li>
+      </ul>
+
+      <p>From Sass, with the Node.js package importer: <code>@use "pkg:semantic-forms/tooltips";</code>. Or, with your <code>node_modules</code> folder in Sass's load paths: <code>@use "semantic-forms/semanticFormsTooltips";</code></p>
+
+      <p>Tooltips are off until you turn them on. By default they cover every element with a <code>title</code> on the page. To limit them to one part of the page, pass the element that holds it:</p>
+
+      <pre><code class='language-javascript'>semanticFormsTooltips({ root: document.querySelector('#app') })</code></pre>
+
+      <p>Calling it again with another element adds that one too. Calling it twice the same way does nothing, so it is safe for both your bundle and a <code><!--#<script>--></code> tag to call it.</p>
+
+      <h3 id="loadorder">Load order</h3>
+
+      <p>It doesn't matter whether the tooltips are turned on before or after <code>semanticForms()</code>, or before forms are added to the page. Turning them on only adds a few listeners to the document. An element's title is read when someone hovers or focuses it, so a title set or changed at any time is the one shown.</p>
+
+      <p>While an element's tooltip shows, its title is taken off so the browser doesn't show its own tooltip as well. The title goes back when the pointer or focus leaves, so screen readers that never hover or focus still get it. If the title was the element's only name, it is given an <code>aria-label</code> for as long as the title is off.</p>
+
+      <h3 id="attributes">Attributes</h3>
+
+      <ul>
+        <li><code>data-tooltip-placement</code>: Where the tooltip goes: <code>top</code> (the default), <code>bottom</code>, <code>left</code> or <code>right</code>. It flips to the other side when there isn't room.</li>
+        <li><code>data-no-tooltip</code>: Keeps the browser's own title tooltip for an element and everything inside it.</li>
+        <li><code>data-tooltip-if-truncated</code>: For text that CSS cuts short, such as with <code>text-overflow: ellipsis</code>. Shows the tooltip only when the text was actually cut short.</li>
+        <li><code>title=""</code>: An empty title means no tooltip, even when an element around it has a title.</li>
+      </ul>
+
+      <pre><code class='language-html' lang='html'><escape>
+<button title="Save your changes" data-tooltip-placement="bottom">Save</button>
+<a href="/settings" title="Settings"><svg>…</svg></a>
+<span class="ellipsis" title="A very long name that may not fit" data-tooltip-if-truncated>A very long name that may not fit</span>
+<iframe title="Kept as the browser's own: iframes are skipped"></iframe>
+      </escape></code></pre>
+
+      <h3 id="theming">Theming</h3>
+
+      <p>The tooltip follows the page's light or dark mode: the system's setting, or a <code>light</code> or <code>dark</code> class on the <code><!--#<html>--></code> element. Override these variables to change it:</p>
+
+      <pre><code class='language-css'>:root {
+  --semanticFormsTooltipBgColor: #333;
+  --semanticFormsTooltipTextColor: #fff;
+  --semanticFormsTooltipFontSize: 14px;
+  --semanticFormsTooltipMaxWidth: 350px;
+}</code></pre>
+    </article>
+  </arg>
+</include>

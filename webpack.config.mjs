@@ -18,16 +18,17 @@ const coverageInstrumentation = process.argv.includes('coverage')
     }
   : undefined
 
-export default [
+// the same five builds are made of the library and of the tooltips, which stand alone: neither bundle includes the other
+const builds = (entry, file, library) => [
   // esm
   {
     name: 'main',
-    entry: './semanticForms.js',
+    entry,
     output: {
       // development mode labels every module in the bundle with a comment naming its path, e.g. /*! ./lib/helpers.js */, which is noise to anyone reading this build and does not survive being bundled again cleanly: the /*! marks it as a license, so the minifier of a project that bundles this one moves every label out into a *.LICENSE.txt file of its own
       pathinfo: false,
       path: path.join(__dirname, 'dist'),
-      filename: 'semantic-forms.mjs',
+      filename: `${file}.mjs`,
       library: {
         type: 'module'
       },
@@ -62,13 +63,13 @@ export default [
   // commonjs
   {
     name: 'main',
-    entry: './semanticForms.js',
+    entry,
     output: {
       // development mode labels every module in the bundle with a comment naming its path, e.g. /*! ./lib/helpers.js */, which is noise to anyone reading this build and does not survive being bundled again cleanly: the /*! marks it as a license, so the minifier of a project that bundles this one moves every label out into a *.LICENSE.txt file of its own
       pathinfo: false,
       path: path.join(__dirname, 'dist'),
-      filename: 'semantic-forms.cjs',
-      library: 'semanticForms',
+      filename: `${file}.cjs`,
+      library,
       libraryTarget: 'umd',
       globalObject: 'this',
       umdNamedDefine: true
@@ -100,11 +101,11 @@ export default [
   // standalone (directly includable in a <script> tag)
   {
     name: 'main',
-    entry: './semanticForms.js',
+    entry,
     output: {
       path: path.join(__dirname, 'dist'),
-      filename: 'semantic-forms.js',
-      library: 'semanticForms',
+      filename: `${file}.js`,
+      library,
       libraryTarget: 'umd',
       globalObject: 'this',
       umdNamedDefine: true
@@ -134,10 +135,10 @@ export default [
   // esm minified
   {
     name: 'main',
-    entry: './semanticForms.js',
+    entry,
     output: {
       path: path.join(__dirname, 'dist'),
-      filename: 'semantic-forms.min.mjs',
+      filename: `${file}.min.mjs`,
       library: {
         type: 'module'
       }
@@ -170,11 +171,11 @@ export default [
   // standalone (directly includable in a <script> tag) minified
   {
     name: 'main',
-    entry: './semanticForms.js',
+    entry,
     output: {
       path: path.join(__dirname, 'dist'),
-      filename: 'semantic-forms.min.js',
-      library: 'semanticForms',
+      filename: `${file}.min.js`,
+      library,
       libraryTarget: 'umd',
       globalObject: 'this',
       umdNamedDefine: true
@@ -200,4 +201,9 @@ export default [
       ]
     }
   }
+]
+
+export default [
+  ...builds('./semanticForms.js', 'semantic-forms', 'semanticForms'),
+  ...builds('./semanticFormsTooltips.js', 'semantic-forms-tooltips', 'semanticFormsTooltips')
 ]
