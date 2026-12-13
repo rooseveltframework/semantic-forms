@@ -55,6 +55,15 @@ semanticFormsTooltips()</code></pre>
 
       <pre><code class='language-javascript'>semanticFormsTooltips({ root: document.querySelector('#app') })</code></pre>
 
+      <p>Two more options change how every tooltip on the page behaves:</p>
+
+      <ul>
+        <li><code>delay</code>: How many milliseconds the pointer has to rest on an element, or the element has to have keyboard focus, before its tooltip shows. The default, <code>0</code>, shows it straight away. A delay suits a desktop app, where tooltips usually wait a moment. A tap on a touchscreen always shows its tooltip straight away.</li>
+        <li><code>skip</code>: A selector for elements that keep the browser's own title tooltip, as <code>data-no-tooltip</code> does, for markup you can't add that attribute to. For example, <code>'[data-semantic-forms-clear]'</code> leaves Semantic Forms' clear buttons alone.</li>
+      </ul>
+
+      <pre><code class='language-javascript'>semanticFormsTooltips({ delay: 500, skip: '[data-semantic-forms-clear]' })</code></pre>
+
       <p>Calling it again with another element adds that one too. Calling it twice the same way does nothing, so it is safe for both your bundle and a <code><!--#<script>--></code> tag to call it.</p>
 
       <h3 id="loadorder">Load order</h3>

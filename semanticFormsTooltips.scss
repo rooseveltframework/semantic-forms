@@ -93,6 +93,8 @@
 
 // the gap between the tooltip and its element, which the arrow points across, and the arrow, drawn on the side of the tooltip that faces its element
 //
+// the arrow points at the middle of the element, which semanticFormsTooltips.js measures, since that isn't the tooltip's own middle once the tooltip has been pushed in from the edge of the window. it never goes off the end of the tooltip or onto its rounded corners
+//
 // the built css has each side written out, so it needs no sass
 @mixin side($side) {
   @if $side == top {
@@ -101,7 +103,7 @@
     }
 
     .semanticFormsTooltipBox::after {
-      inset: 100% auto auto calc(50% - 8px);
+      inset: 100% auto auto clamp(4px, calc(var(--semanticFormsTooltipArrowX, 50%) - 8px), calc(100% - 20px));
       border-width: 8px 8px 0;
       border-color: var(--semanticFormsTooltipBgColor) transparent transparent;
     }
@@ -111,7 +113,7 @@
     }
 
     .semanticFormsTooltipBox::after {
-      inset: auto auto 100% calc(50% - 8px);
+      inset: auto auto 100% clamp(4px, calc(var(--semanticFormsTooltipArrowX, 50%) - 8px), calc(100% - 20px));
       border-width: 0 8px 8px;
       border-color: transparent transparent var(--semanticFormsTooltipBgColor);
     }
@@ -121,7 +123,7 @@
     }
 
     .semanticFormsTooltipBox::after {
-      inset: calc(50% - 8px) auto auto 100%;
+      inset: clamp(4px, calc(var(--semanticFormsTooltipArrowY, 50%) - 8px), calc(100% - 20px)) auto auto 100%;
       border-width: 8px 0 8px 8px;
       border-color: transparent transparent transparent var(--semanticFormsTooltipBgColor);
     }
@@ -131,7 +133,7 @@
     }
 
     .semanticFormsTooltipBox::after {
-      inset: calc(50% - 8px) 100% auto auto;
+      inset: clamp(4px, calc(var(--semanticFormsTooltipArrowY, 50%) - 8px), calc(100% - 20px)) 100% auto auto;
       border-width: 8px 8px 8px 0;
       border-color: transparent var(--semanticFormsTooltipBgColor) transparent transparent;
     }

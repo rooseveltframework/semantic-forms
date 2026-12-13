@@ -24,12 +24,15 @@ const createTooltips = () => {
   const measured = !window.CSS?.supports?.('container-type: anchored') // whether which side it was flipped to has to be measured, since css can't tell. see semanticFormsTooltips.scss
 
   const scopes = new Set() // the document, or the containers the tooltips were limited to
+  const settings = { delay: 0, skip: null } // see the options below
   let listening = false
   let tooltip = null // the one tooltip element, made the first time a tooltip shows
   let shownFor = null // the element the tooltip is currently shown for
   let shownBy = null // what showed it: 'pointer', 'focus', or 'touch'
   let pointerOn = null // the element with a tooltip that the mouse is over
   let clickedOn = null // an element that was clicked or escaped, whose tooltip stays hidden until the pointer leaves it
+  let waitingFor = null // the element whose tooltip shows once the delay is up, unless the pointer or focus leaves it first
+  let timer = null
 
   // the element whose title is off while it is hovered or focused: its title, whether the aria-label it has was put there in its place, and what watches for its title being set again
   let held = null
@@ -41,7 +44,7 @@ const createTooltips = () => {
     for (let element = node?.nodeType === 1 ? node : node?.parentElement; element && element !== document.body; element = element.parentElement) {
       if (element === held?.element) return element
       if (!element.hasAttribute('title')) continue
-      if (!element.getAttribute('title').trim() || element.closest(SKIP) || !inScope(element)) return null
+      if (!element.getAttribute('title').trim() || element.closest(SKIP) || (settings.skip && element.closest(settings.skip)) || !inScope(element)) return null
       return element
     }
     return null
@@ -114,8 +117,9 @@ const createTooltips = () => {
     else element.removeAttribute('aria-describedby')
   }
 
+  // shows an element's tooltip, after the delay if there is one. its title comes off straight away, so the browser doesn't show its own while the delay runs. a tap shows it straight away, since there is no hovering on a touchscreen
   const show = (element, by) => {
-    if (element === shownFor) return
+    if (element === shownFor || element === waitingFor) return
     hide()
     hold(element)
 
@@ -123,6 +127,15 @@ const createTooltips = () => {
     if (element.hasAttribute('data-tooltip-if-truncated') && element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight) return
 
     shownBy = by
+    if (!settings.delay || by === 'touch') return open(element)
+    waitingFor = element
+    timer = setTimeout(() => {
+      waitingFor = null
+      if (held?.element === element && element.isConnected) open(element)
+    }, settings.delay)
+  }
+
+  const open = element => {
     const box = tooltipElement()
     box.querySelector('.semanticFormsTooltipText').textContent = held.title
     const placement = element.getAttribute('data-tooltip-placement')
@@ -136,26 +149,34 @@ const createTooltips = () => {
 
     // an element given its title as its name doesn't need it again as its description
     if (held.label === null) describe(element, true)
-    side()
+    place()
   }
 
   // hides the tooltip, and puts the title back unless the pointer is still on the element, where the browser would then show it. that waits for the pointer to leave
   const hide = () => {
+    clearTimeout(timer)
+    waitingFor = null
+    shownBy = null
     if (shownFor) {
       describe(shownFor, false)
       shownFor = null
-      shownBy = null
       if (tooltip?.matches(':popover-open')) tooltip.hidePopover()
     }
     if (held && held.element !== pointerOn) release()
   }
 
-  // which side of its element the tooltip ended up on, possibly flipped for lack of room, so the arrow and gap go on that side. measured before painting and whenever scrolling or resizing could flip it, in browsers where css can't tell
-  const side = () => {
-    if (!shownFor || !measured) return
-    const placement = tooltip.dataset.placement
+  // where the tooltip ended up, measured before it is painted and again whenever scrolling or resizing could move it:
+  //
+  // - where the middle of its element is along the tooltip's box, so the arrow points at it. the tooltip is centred on its element when there's room, but near the edge of the window it's pushed back inside, and the arrow would be pushed along with it and point at nothing. css can't line the arrow up by itself, since only the popover is anchored to the element, not the boxes inside it (see semanticFormsTooltips.scss)
+  // - which side of its element it's on, possibly flipped for lack of room, so the arrow and gap go on that side, in browsers where css can't tell
+  const place = () => {
+    if (!shownFor) return
     const box = tooltip.querySelector('.semanticFormsTooltipBox').getBoundingClientRect()
     const element = shownFor.getBoundingClientRect()
+    tooltip.style.setProperty('--semanticFormsTooltipArrowX', `${element.left + element.width / 2 - box.left}px`)
+    tooltip.style.setProperty('--semanticFormsTooltipArrowY', `${element.top + element.height / 2 - box.top}px`)
+    if (!measured) return
+    const placement = tooltip.dataset.placement
     const centre = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }
     const flipped = {
       top: centre.y > element.bottom,
@@ -185,14 +206,14 @@ const createTooltips = () => {
       if (!element || element.contains(event.relatedTarget)) return
       if (element === pointerOn) pointerOn = null
       if (element === clickedOn) clickedOn = null
-      if (element === shownFor) hide()
-      else if (element === held?.element && element !== shownFor) release()
+      if (element === shownFor || element === waitingFor) hide()
+      else if (element === held?.element) release()
     })
     document.addEventListener('focusin', event => {
       const element = tooltipTarget(event.target)
       if (element?.matches(':focus-visible')) show(element, 'focus')
     })
-    document.addEventListener('focusout', event => { if (shownFor?.contains(event.target)) hide() })
+    document.addEventListener('focusout', event => { if (shownFor?.contains(event.target) || waitingFor?.contains(event.target)) hide() })
     document.addEventListener('pointerdown', event => {
       const element = tooltipTarget(event.target)
       if (event.pointerType === 'touch') {
@@ -209,24 +230,26 @@ const createTooltips = () => {
       if (element) hold(element)
     }, true)
     document.addEventListener('keydown', event => {
-      if (event.key !== 'Escape' || !shownFor) return
-      if (shownFor === pointerOn) clickedOn = shownFor
+      const showing = shownFor || waitingFor
+      if (event.key !== 'Escape' || !showing) return
+      if (showing === pointerOn) clickedOn = showing
       hide()
     })
 
-    // the browser can take a frame or two to flip the tooltip after scrolling, so measure on the next two frames and again once scrolling stops
-    if (!measured) return
-    const remeasure = () => window.requestAnimationFrame(() => { side(); window.requestAnimationFrame(side) })
-    window.addEventListener('scroll', remeasure, { capture: true, passive: true })
-    window.addEventListener('scrollend', side, { capture: true, passive: true })
+    // the browser can take a frame or two to move the tooltip after scrolling or resizing, so measure on the next two frames, and again once scrolling stops. while scrolling, that is only done where css can't tell which side the tooltip is on, since the arrow's aim only goes stale as the tooltip reaches the window's edge, and once scrolling stops is soon enough for that
+    const remeasure = () => window.requestAnimationFrame(() => { place(); window.requestAnimationFrame(place) })
+    if (measured) window.addEventListener('scroll', remeasure, { capture: true, passive: true })
+    window.addEventListener('scrollend', place, { capture: true, passive: true })
     window.addEventListener('resize', remeasure, { passive: true })
   }
 
   return {
     supported,
-    enable (root) {
+    enable (root, options) {
       if (!supported) return
       scopes.add(root)
+      if (options.delay !== undefined) settings.delay = Math.max(0, Number(options.delay) || 0)
+      if (options.skip !== undefined) settings.skip = options.skip || null
       if (listening) return
       listening = true
       listen()
@@ -234,11 +257,18 @@ const createTooltips = () => {
   }
 }
 
-// turns the tooltips on for every element with a title on the page, or with options.root, only for those inside that element. calling it again adds another root, or does nothing
+// turns the tooltips on for every element with a title on the page. calling it again adds another root, or does nothing
+//
+// options:
+// - root: limits the tooltips to the elements inside this element
+// - delay: how many milliseconds the pointer has to rest on an element, or it has to have keyboard focus, before its tooltip shows. 0, the default, shows it straight away
+// - skip: a selector for elements that keep the browser's own title tooltip, as data-no-tooltip does, such as '[data-semantic-forms-clear]' for semantic-forms' clear buttons
+//
+// delay and skip apply to every tooltip on the page, so a later call that gives either one changes it for all of them
 const semanticFormsTooltips = (options = {}) => {
   if (typeof window === 'undefined' || typeof document === 'undefined') return
   window[STATE] ||= createTooltips()
-  window[STATE].enable(options.root || document)
+  window[STATE].enable(options.root || document, options)
 }
 
 module.exports = semanticFormsTooltips
