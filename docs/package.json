@@ -12,7 +12,7 @@
     "semantic-forms": "../",
     "sass": "1.109.0",
     "teddy": "2.3.6",
-    "webpack": "5.113.0"
+    "webpack": "5.114.1"
   },
   "devDependencies": {
     "standard": "17.1.2",
