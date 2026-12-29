@@ -63,7 +63,7 @@
       }
     }
 
-    // the border facing the panel is left transparent rather than painted in the fill colour so that the fill itself, which reaches under the border, is what covers the panel's border. that keeps the join working whatever the fill happens to be
+    // the border facing the panel is left transparent rather than painted in the fill color so that the fill itself, which reaches under the border, is what covers the panel's border. that keeps the join working whatever the fill happens to be
     &:not(.vertical) button[role=tab][aria-selected=true] {
       border-bottom-color: transparent;
     }
@@ -103,7 +103,7 @@
         border-start-start-radius: var(--semanticFormsBorderRadius);
         border-end-start-radius: var(--semanticFormsBorderRadius);
 
-        // an unselected tab is a flat fill halfway between the two button gradient colours
+        // an unselected tab is a flat fill halfway between the two button gradient colors
         background-image: none;
         background-color: color-mix(in srgb, var(--semanticFormsButtonGradientLight), var(--semanticFormsButtonGradientDark));
 
@@ -171,7 +171,7 @@
     border: var(--semanticFormsNestedFieldsetBorder);
 
     &[aria-selected=true] {
-      // the nested fill is translucent, and a translucent fill cannot hide the panel's top border underneath it, which is what leaves a line across the bottom of the selected tab. so the same colour is rebuilt opaquely here: the tint painted as a layer over the surface the panel sits on comes out at the panel's exact colour, and covers
+      // the nested fill is translucent, and a translucent fill cannot hide the panel's top border underneath it, which is what leaves a line across the bottom of the selected tab. so the same color is rebuilt opaquely here: the tint painted as a layer over the surface the panel sits on comes out at the panel's exact color, and covers
       background-color: var(--semanticFormsFormSubBgColor);
       background-image: linear-gradient(var(--semanticFormsNestedFieldsetBgColor), var(--semanticFormsNestedFieldsetBgColor));
     }

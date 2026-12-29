@@ -1,8 +1,9 @@
 // tooltips: one popover placed with css anchor positioning. see semanticFormsTooltips.js
 //
 // it stands alone, so it is built to its own file, dist/semantic-forms-tooltips.css, and works with or without the rest of semantic-forms
+@use 'styles/pageMode.scss' as *;
 
-// the colours, set at zero specificity on the page so that an app overriding one with any selector of its own wins, as with the rest of the library's variables. the tooltip is outside any form, so it follows the page's mode: the system's, or the dark or light class on the root
+// the colors, set at zero specificity on the page so that an app overriding one with any selector of its own wins, as with the rest of the library's variables. the tooltip is outside any form, so it follows the page's mode
 :where(:root) {
   --semanticFormsTooltipBgColor: #333;
   --semanticFormsTooltipTextColor: #fff;
@@ -10,19 +11,9 @@
   --semanticFormsTooltipMaxWidth: 350px;
 }
 
-@mixin dark-mode {
+@include dark-page {
   --semanticFormsTooltipBgColor: #e8e8e8;
   --semanticFormsTooltipTextColor: #000;
-}
-
-@media (prefers-color-scheme: dark) {
-  :where(:root:not(.light)) {
-    @include dark-mode;
-  }
-}
-
-:where(:root.dark) {
-  @include dark-mode;
 }
 
 @keyframes semanticFormsTooltipFadeIn {

@@ -29,7 +29,7 @@ $clearButtonSize: 25px;
     transform: scale(0.97);
   }
 
-  // the press is motion, so a visitor who asked for less of it gets the button without it. only the movement goes: the hover brightness below is a colour change, not motion, and stays
+  // the press is motion, so a visitor who asked for less of it gets the button without it. only the movement goes: the hover brightness below is a color change, not motion, and stays
   @media (prefers-reduced-motion: reduce) {
     transition: none;
 
@@ -61,7 +61,7 @@ $clearButtonSize: 25px;
     cursor: var(--semanticFormsCursor, pointer);
   }
 
-  // this styles the label rather than the control, so it keeps the weight it has always had. rules elsewhere are written to lose to it, such as the subtext colour in the lowFlow layout
+  // this styles the label rather than the control, so it keeps the weight it has always had. rules elsewhere are written to lose to it, such as the subtext color in the lowFlow layout
   input[type=checkbox],
   input[type=radio] {
     & ~ label:first-of-type {
@@ -364,7 +364,7 @@ $clearButtonSize: 25px;
   //
   // the thumb used to be the background showing through a gap in an inset shadow, which left it flat on the side facing the track and stepped where that flat side met the rounded ends. a circle has a round edge all the way around, and the browser draws its curve smoothly
   //
-  // this comes after the invalid styling on purpose: the invalid border outweighs the switch's own, as it always has, while a checked switch still colours that border in its on colour, which needs it to come later now that both weigh the same
+  // this comes after the invalid styling on purpose: the invalid border outweighs the switch's own, as it always has, while a checked switch still colors that border in its on color, which needs it to come later now that both weigh the same
   input:where([type=checkbox][switch]) {
     appearance: none;
     box-sizing: border-box;
@@ -373,7 +373,7 @@ $clearButtonSize: 25px;
     border-radius: 999px;
     background-color: var(--semanticFormsSwitchOffColor);
     border: 1px solid var(--semanticFormsSwitchOffColor);
-    // the colour stops a pixel short of the edge so the browser has a band to shade across. a stop at the very edge gives it nothing to work with and it draws the circle as a polygon
+    // the color stops a pixel short of the edge so the browser has a band to shade across. a stop at the very edge gives it nothing to work with and it draws the circle as a polygon
     //
     // the box the circle is drawn in is exactly as tall as the space inside the border, so centering it lands on a whole pixel. a box any smaller leaves an odd number of pixels to share between top and bottom, and each browser rounds that half pixel its own way
     background-image: radial-gradient(circle 7px at center, var(--semanticFormsSwitchThumbColor) 6px, transparent 7px);
@@ -417,11 +417,11 @@ $clearButtonSize: 25px;
     }
   }
 
-  // the browser paints an autofilled field in its own colour, which no background of ours can override, so a shadow the size of the field covers it and the form keeps its theme
+  // the browser paints an autofilled field in its own color, which no background of ours can override, so a shadow the size of the field covers it and the form keeps its theme
   //
-  // that colour is also the only sign the browser gives that it filled the field, and a visitor who cannot tell those colours apart never had it. so the field is marked here too, by a bar down its inline start edge: a second shadow, which takes up no space and shifts nothing, rather than a border, which would move the text. the two are listed with the bar first, since the earlier shadow in the list is drawn on top
+  // that color is also the only sign the browser gives that it filled the field, and a visitor who cannot tell those colors apart never had it. so the field is marked here too, by a bar down its inline start edge: a second shadow, which takes up no space and shifts nothing, rather than a border, which would move the text. the two are listed with the bar first, since the earlier shadow in the list is drawn on top
   //
-  // the :autofill and :-webkit-autofill rules are written separately on purpose. a browser that does not know one of the two selectors throws the whole rule away, which with both in one list would leave the field looking autofilled in the browser's colours
+  // the :autofill and :-webkit-autofill rules are written separately on purpose. a browser that does not know one of the two selectors throws the whole rule away, which with both in one list would leave the field looking autofilled in the browser's colors
   $semanticFormsAutofillShadow: inset 3px 0 0 var(--semanticFormsAutofillColor), inset 0 0 0 1000px var(--semanticFormsFormBgColor);
 
   input:autofill,

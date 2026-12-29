@@ -11,7 +11,7 @@ for (const button of greenButtons) {
   })
 }
 
-// the demo shows every widget twice over, once enhanced by javascript and once with the lowFlow class that switches those enhancements off. this toggle picks which of the two is on screen
+// the demo shows every widget twice, once enhanced by javascript and once with the lowFlow class that switches those enhancements off. this toggle picks which of the two is on screen
 const flowToggle = document.querySelector('#low_flow_view')
 if (flowToggle) {
   const showLowFlow = () => {

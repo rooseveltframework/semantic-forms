@@ -10,7 +10,7 @@ $floatLabelLineHeight: 1.5;
   input[type=radio] + label:first-of-type {
     // the label sits beside the box rather than inside it, so it is nudged to line the words up with the middle of the box, less the measured ink offset
     //
-    // taking the offset off once rather than twice: measured from drawn pixels in firefox and chrome on both linux and mac, one lands every one of them within half a pixel, while twice is out by a full pixel on mac, where the offset is negative and so adds padding rather than removing it
+    // taking the offset off once rather than twice: measured from drawn pixels in firefox and chrome on both linux and mac, one lands every one of them within half a pixel, while twice is off by a full pixel on mac, where the offset is negative and so adds padding rather than removing it
     padding-top: calc(2px - var(--semanticFormsTextInkOffset, 0px));
     font-size: var(--semanticFormsInputFontSize);
     cursor: var(--semanticFormsCursor, pointer);

@@ -5,7 +5,7 @@ test.describe('visual regression', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/fullDemo.html')
 
-    // the library measures how far the font paints its letters from the middle of their line and corrects for it, then measures again once the fonts have finished loading, because the first reading was taken against whatever was rendering at the time. a shot caught between the two shows every line of text a pixel out. the enhancement registers its callback on this same promise before the page finishes loading, so waiting on it here lands after that callback has run
+    // the library measures how far the font paints its letters from the middle of their line and corrects for it, then measures again once the fonts have finished loading, because the first reading was taken against whatever was rendering at the time. a shot caught between the two shows every line of text a pixel off. the enhancement registers its callback on this same promise before the page finishes loading, so waiting on it here lands after that callback has run
     await page.evaluate(() => document.fonts.ready)
   })
 
@@ -26,7 +26,7 @@ test.describe('visual regression', () => {
     semantic_table: '#semantic_table + section',
     nested_fieldsets: '#nested_fieldsets',
 
-    // a tab group inside a fieldset: the panels are nested fieldsets there, so the strip has to be drawn in the nested colours and the selected tab still has to join cleanly to the panel below it
+    // a tab group inside a fieldset: the panels are nested fieldsets there, so the strip has to be drawn in the nested colors and the selected tab still has to join cleanly to the panel below it
     nested_tabs: '#nested_tabs',
     vertical_tabs: '#vertical_tab_group',
 

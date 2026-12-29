@@ -1,3 +1,5 @@
+@use 'pageMode.scss' as *;
+
 // the variables are set at zero specificity, so that an app overriding one with any selector of its own, such as form.semanticForms, wins without needing a heavier selector or !important. that holds in dark mode too, whose blocks further down are written the same way
 :where(form.semanticForms, table.semanticForms, .semanticFormsButton) {
   --semanticFormsFontFamily: sans-serif;
@@ -7,7 +9,7 @@
   --semanticFormsFormSubBgColor: #f5f5f5;
   --semanticFormsTextColor: #000;
   --semanticFormsBorderColor: #c0c0c0;
-  // the focus ring is drawn inside the field, so what it has to stand out against is the field's own background. this is the lightest grey that still clears the 3:1 WCAG asks of a focus indicator against white; the old #c0c0c0 managed 1.8:1
+  // the focus ring is drawn inside the field, so what it has to stand out against is the field's own background. this is the lightest gray that still clears the 3:1 WCAG asks of a focus indicator against white; the old #c0c0c0 managed 1.8:1
   --semanticFormsFocusColor: #8c8c8c;
   --semanticFormsSubBorderColor: #c0c0c0;
   --semanticFormsPlaceholderColor: rgba(0, 0, 0, 0.75);
@@ -26,7 +28,7 @@
   --semanticFormsInputMaxWidth: 365px;
   --semanticFormsInputColumnMaxWidth: 1fr;
   --semanticFormsBorderRadius: 10px;
-  // the operating system's own highlight colour, so a switch matches the other controls the visitor sees, with the blue kept for anything that does not know the keyword. overriding this variable still wins over both
+  // the operating system's own highlight color, so a switch matches the other controls the visitor sees, with the blue kept for anything that does not know the keyword. overriding this variable still wins over both
   --semanticFormsSwitchOnColor: #2196f3;
 
   @supports (color: AccentColor) {
@@ -55,7 +57,7 @@
   --semanticFormsCustomResizer: url("data:image/svg+xml;utf8,%3Csvg width='20' height='20' viewBox='0 0 5.2916665 5.2916666' version='1.1' id='svg5' xmlns='http://www.w3.org/2000/svg' xmlns:svg='http://www.w3.org/2000/svg'%3E%3Cdefs id='defs2' /%3E%3Cg id='layer1'%3E%3Cpath style='fill:%23aaa;stroke:%23aaa;stroke-width:0.264583;stroke-dasharray:none;stroke-opacity:1' d='M 2.8245112,5.0994569 C 4.9396993,2.9842685 4.9396993,2.9842685 4.9396993,2.9842685' id='path1034' /%3E%3Cpath style='fill:%23aaa;stroke:%23aaa;stroke-width:0.264583;stroke-dasharray:none;stroke-opacity:1' d='M 1.515747,5.0406977 C 4.8873304,1.6691138 4.8873304,1.6691138 4.8873304,1.6691138' id='path1034-1' /%3E%3Cpath style='fill:%23aaa;stroke:%23aaa;stroke-width:0.264583;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1' d='M 0.20657789,5.0909782 C 4.9312207,0.3663348 4.9312207,0.3663348 4.9312207,0.3663348' id='path1034-9' /%3E%3C/g%3E%3C/svg%3E");
   // drawn on an 18 unit grid, the size it's shown at, so each unit is a pixel: its 2px lines are placed on whole pixels, which keeps them crisp. a grid of another size, or lines of a fractional width, put its edges between pixels, which looks jagged
   --semanticFormsSearchIcon: url("data:image/svg+xml,%3Csvg%20width%3D%2218px%22%20height%3D%2218px%22%20viewBox%3D%220%200%2018%2018%22%20fill%3D%22none%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Ccircle%20cx%3D%228%22%20cy%3D%228%22%20r%3D%225%22%20stroke%3D%22%23000000%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M12%2012L16%2016%22%20stroke%3D%22%23000000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E");
-  // the colour of the page the theme was designed against. the library paints nothing with it, since the page is outside the form, but an app can give the form this background so that, for example, a form in dark mode stays readable on a light page. see the theming docs
+  // the color of the page the theme was designed against. the library paints nothing with it, since the page is outside the form, but an app can give the form this background so that, for example, a form in dark mode stays readable on a light page. see the theming docs
   --semanticFormsPageBgColor: #fff;
 }
 
@@ -119,7 +121,7 @@ table.semanticForms {
   --semanticFormsClearButtonColor: #fff;
   --semanticFormsButtonGradientLight: #6f6f6f;
   --semanticFormsButtonGradientDark: #373737;
-  // the operating system's own highlight colour, so a switch matches the other controls the visitor sees, with the blue kept for anything that does not know the keyword. overriding this variable still wins over both
+  // the operating system's own highlight color, so a switch matches the other controls the visitor sees, with the blue kept for anything that does not know the keyword. overriding this variable still wins over both
   --semanticFormsSwitchOnColor: #2196f3;
 
   @supports (color: AccentColor) {
@@ -151,41 +153,44 @@ table.semanticForms {
 
   // the browser's own parts of the controls, such as scrollbars and date pickers, are drawn dark too
   color-scheme: dark;
+}
 
-  input::-webkit-calendar-picker-indicator {
-    filter: invert(100%);
-  }
+// the mode a form is in is picked by the closest light or dark class, which can be on the form itself or on anything around it, such as the page. a form with neither follows the system
+//
+// a selector cannot ask for the closest one outright, so this works it out from the order they are in. it covers up to three inside each other, such as a dark part of a light section of a dark page
+@function closest-is($mode, $other) {
+  @return '#{$mode}, #{$mode} *:not(#{$other}, #{$mode} #{$other} *), #{$other} #{$mode} *:not(#{$other}, #{$other} #{$mode} #{$other} *)';
 }
 
 // like the light values above, these are wrapped in :where so they weigh nothing, and an app's own override of a variable wins in dark mode just as it does in light mode. they still take over from the light values because they come later
-@media (prefers-color-scheme: dark) {
-  :where(html:not(.light) body:not(.light) form.semanticForms:not(.light), html:not(.light) body:not(.light) table.semanticForms:not(.light), html:not(.light) body:not(.light) .semanticFormsButton:not(.light)) {
+//
+// they are only for screens, since paper is white
+@media screen and (prefers-color-scheme: dark) {
+  :where(form.semanticForms, table.semanticForms, .semanticFormsButton):where(:not(.light, .light *)) {
     @include dark-mode;
   }
 }
 
-:where(html:not(.light) body:not(.light) form.semanticForms.dark, html:not(.light) body:not(.light) table.semanticForms.dark, html:not(.light) body:not(.light) .semanticFormsButton.dark) {
-  @include dark-mode;
+@media screen {
+  :where(form.semanticForms, table.semanticForms, .semanticFormsButton):where(#{closest-is('.dark', '.light')}) {
+    @include dark-mode;
+  }
 }
 
-:where(form.semanticForms.dark, table.semanticForms.dark, .semanticFormsButton.dark) {
-  @include dark-mode;
+// a page that has both modes draws the browser's own parts of the controls to match the system, so a form in light mode has to ask for light ones
+:where(form.semanticForms, table.semanticForms, .semanticFormsButton):where(#{closest-is('.light', '.dark')}) {
+  color-scheme: light;
 }
 
-// the colour of the page the theme was designed against, which the forms define for themselves, is defined for the whole page too, so a page can paint its own background with it: see the theming docs
+// the color of the page the theme was designed against, which the forms define for themselves, is defined for the whole page too, so a page can paint its own background with it: see the theming docs
 :where(:root) {
   --semanticFormsPageBgColor: #fff;
 }
 
-@media (prefers-color-scheme: dark) {
-  :where(:root:not(.light)) {
-    --semanticFormsPageBgColor: #000;
-  }
-}
-
-:where(:root.dark) {
+@include dark-page {
   --semanticFormsPageBgColor: #000;
 }
+
 // help text that a screen reader reads but the page does not draw, which the enhancement adds beside a field carrying a help icon
 //
 // it is moved out of sight rather than hidden with display: none or the hidden attribute, either of which would take it out of the accessibility tree along with the screen, leaving the field with nothing to describe it. it is taken out of flow too, so a grid or flex row it lands in does not lay it out as an item

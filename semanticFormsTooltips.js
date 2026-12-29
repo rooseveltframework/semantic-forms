@@ -117,7 +117,7 @@ const createTooltips = () => {
     else element.removeAttribute('aria-describedby')
   }
 
-  // shows an element's tooltip, after the delay if there is one. its title comes off straight away, so the browser doesn't show its own while the delay runs. a tap shows it straight away, since there is no hovering on a touchscreen
+  // shows an element's tooltip, after the delay if there is one. its title comes off right away, so the browser doesn't show its own while the delay runs. a tap shows it right away, since there is no hovering on a touchscreen
   const show = (element, by) => {
     if (element === shownFor || element === waitingFor) return
     hide()
@@ -167,7 +167,7 @@ const createTooltips = () => {
 
   // where the tooltip ended up, measured before it is painted and again whenever scrolling or resizing could move it:
   //
-  // - where the middle of its element is along the tooltip's box, so the arrow points at it. the tooltip is centred on its element when there's room, but near the edge of the window it's pushed back inside, and the arrow would be pushed along with it and point at nothing. css can't line the arrow up by itself, since only the popover is anchored to the element, not the boxes inside it (see semanticFormsTooltips.scss)
+  // - where the middle of its element is along the tooltip's box, so the arrow points at it. the tooltip is centered on its element when there's room, but near the edge of the window it's pushed back inside, and the arrow would be pushed along with it and point at nothing. css can't line the arrow up by itself, since only the popover is anchored to the element, not the boxes inside it (see semanticFormsTooltips.scss)
   // - which side of its element it's on, possibly flipped for lack of room, so the arrow and gap go on that side, in browsers where css can't tell
   const place = () => {
     if (!shownFor) return
@@ -177,12 +177,12 @@ const createTooltips = () => {
     tooltip.style.setProperty('--semanticFormsTooltipArrowY', `${element.top + element.height / 2 - box.top}px`)
     if (!measured) return
     const placement = tooltip.dataset.placement
-    const centre = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }
+    const center = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }
     const flipped = {
-      top: centre.y > element.bottom,
-      bottom: centre.y < element.top,
-      left: centre.x > element.right,
-      right: centre.x < element.left
+      top: center.y > element.bottom,
+      bottom: center.y < element.top,
+      left: center.x > element.right,
+      right: center.x < element.left
     }[placement]
     const wanted = flipped ? OPPOSITE[placement] : placement
     if (tooltip.dataset.side !== wanted) tooltip.dataset.side = wanted
@@ -261,7 +261,7 @@ const createTooltips = () => {
 //
 // options:
 // - root: limits the tooltips to the elements inside this element
-// - delay: how many milliseconds the pointer has to rest on an element, or it has to have keyboard focus, before its tooltip shows. 0, the default, shows it straight away
+// - delay: how many milliseconds the pointer has to rest on an element, or it has to have keyboard focus, before its tooltip shows. 0, the default, shows it right away
 // - skip: a selector for elements that keep the browser's own title tooltip, as data-no-tooltip does, such as '[data-semantic-forms-clear]' for semantic-forms' clear buttons
 //
 // delay and skip apply to every tooltip on the page, so a later call that gives either one changes it for all of them

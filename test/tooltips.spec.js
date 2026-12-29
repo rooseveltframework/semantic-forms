@@ -193,6 +193,21 @@ test.describe('tooltips', () => {
       await expect(page.locator('#plain')).toHaveAttribute('aria-describedby', 'mine')
     })
 
+    test('should be in the page\'s light or dark mode', async ({ page }) => {
+      await page.locator('#plain').hover()
+      const color = () => tooltipText(page).evaluate(text => window.getComputedStyle(text).color)
+      for (const system of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme: system })
+        for (const [html, body, mode] of [['', '', system], ['light', '', 'light'], ['dark', '', 'dark'], ['', 'light', 'light'], ['', 'dark', 'dark'], ['dark', 'light', 'light'], ['light', 'dark', 'dark']]) {
+          await page.evaluate(([html, body]) => {
+            document.documentElement.className = html
+            document.body.className = body
+          }, [html, body])
+          expect(await color(), `${html || 'no'} class on html, ${body || 'no'} class on body, ${system} system`).toBe(mode === 'dark' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)') // the opposite of the page's
+        }
+      }
+    })
+
     test('should append one tooltip element to the body however many tooltips show', async ({ page }) => {
       await page.locator('#plain').hover()
       await page.locator('#icon').hover()
@@ -214,7 +229,7 @@ test.describe('tooltips', () => {
     })
 
     test('should point the arrow at its element when the tooltip is pushed in from the edge of the window', async ({ page }) => {
-      await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<button type="button" id="edgy" title="A long title that will not fit centred over a button this close to the edge" style="position: absolute; top: 200px; left: 40px">E</button>'))
+      await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<button type="button" id="edgy" title="A long title that will not fit centered over a button this close to the edge" style="position: absolute; top: 200px; left: 40px">E</button>'))
       await page.locator('#edgy').hover()
       await expect(tooltip(page)).toHaveCSS('opacity', '1')
       const { arrow, element, box } = await page.evaluate(() => {
@@ -285,7 +300,7 @@ test.describe('tooltips', () => {
       await expect(tooltip(page)).toHaveCSS('opacity', '1')
       await expect(page.locator('#semanticFormsTooltip .semanticFormsTooltipFrame')).toHaveCSS('opacity', '1')
 
-      // the box's top left padding, which is drawn in the tooltip's background colour if the tooltip is on top, and the dialog's white if it is under it
+      // the box's top left padding, which is drawn in the tooltip's background color if the tooltip is on top, and the dialog's white if it is under it
       const box = await page.locator('#semanticFormsTooltip .semanticFormsTooltipBox').boundingBox()
       const shot = await page.screenshot({ clip: { x: Math.round(box.x) + 5, y: Math.round(box.y) + 2, width: 1, height: 1 } })
       const pixel = await page.evaluate(async data => {
