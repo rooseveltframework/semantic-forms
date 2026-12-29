@@ -1131,7 +1131,7 @@ test.describe('semantic forms', () => {
     })
 
     test('should hide the clear button of a field that is made readonly later', async ({ page }) => {
-      // the enhancement has already run by then, so this one is down to the stylesheet
+      // the enhancement has already run by then, so this one is up to the stylesheet
       const button = page.locator('#semanticFormsClearButton_prefilled')
       await expect(button).toHaveCSS('display', 'flex')
 
