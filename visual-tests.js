@@ -10,7 +10,7 @@ const { devDependencies } = require('./package.json')
 // the image has to match the installed playwright, which resolves browsers by revision and will not find them in an image built for a different version. taking the tag from the dependency means the version is written down once rather than repeated everywhere it is needed
 const image = `mcr.microsoft.com/playwright:v${devDependencies['@playwright/test']}-noble`
 
-// the ubuntu flavour is pinned too: the base image supplies the fonts, so changing it changes how text rasterizes and every baseline along with it
+// the ubuntu flavor is pinned too: the base image supplies the fonts, so changing it changes how text rasterizes and every baseline along with it
 const dockerArguments = [
   'run', '--rm',
   '--volume', `${process.cwd()}:/work`,
@@ -27,7 +27,7 @@ if (process.platform === 'linux') {
   dockerArguments.push('--env', 'HOME=/tmp', '--env', 'npm_config_cache=/tmp/npm-cache')
 }
 
-// --install reinstalls the dependencies inside the container first. nothing in this project needs it today, because the only native dependency on this path ships a prebuild for every platform, but a future one might not. it writes into the same folder the host uses, so whoever runs it needs `npm ci` again afterwards to get their own platform's build back
+// --install reinstalls the dependencies inside the container first. nothing in this project needs it today, because the only native dependency on this path ships a prebuild for every platform, but a future one might not. it writes into the same folder the host uses, so whoever runs it needs `npm ci` again afterward to get their own platform's build back
 const reinstall = process.argv.includes('--install')
 const playwrightArguments = process.argv.slice(2).filter(argument => argument !== '--install')
 

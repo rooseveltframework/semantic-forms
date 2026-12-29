@@ -28,11 +28,6 @@ function toggleDarkMode (mode) {
     document.querySelector('link[href="/css/highlight.js.light.css"]')?.remove()
     document.querySelector('head').insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="/css/highlight.js.light.css">')
     document.querySelector('#mode button').innerHTML = 'Switch to dark mode'
-    const forms = document.querySelectorAll('.semanticForms')
-    for (const form of forms) {
-      form.classList.add('light')
-      form.classList.remove('dark')
-    }
   } else {
     document.body.classList.toggle('dark', true)
     document.querySelector('html').className = 'dark'
@@ -40,11 +35,6 @@ function toggleDarkMode (mode) {
     document.querySelector('link[href="/css/highlight.js.light.css"]')?.remove()
     document.querySelector('head').insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="/css/highlight.js.dark.css">')
     document.querySelector('#mode button').innerHTML = 'Switch to light mode'
-    const forms = document.querySelectorAll('.semanticForms')
-    for (const form of forms) {
-      form.classList.add('dark')
-      form.classList.remove('light')
-    }
   }
 }
 document.body.insertAdjacentHTML('afterbegin', '<form id="mode" class="semanticForms"><button></button></form>')

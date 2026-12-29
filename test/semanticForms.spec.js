@@ -2,7 +2,7 @@ const { test, expect } = require('@playwright/test')
 const path = require('path')
 const fs = require('fs')
 
-// drags a switch horizontally by the given number of pixels, starting from its centre
+// drags a switch horizontally by the given number of pixels, starting from its center
 const dragSwitch = async (page, locator, distance) => {
   // mouse coordinates are relative to the viewport, and the demo page is far taller than one
   await locator.scrollIntoViewIfNeeded()
@@ -57,7 +57,7 @@ const focusRingEdges = async (page, selector) => {
     const context = canvas.getContext('2d')
     context.drawImage(image, 0, 0)
     const pixels = context.getImageData(0, 0, image.width, 1).data
-    // the focus color is #8c8c8c in the light theme the tests run in: the lightest grey that still clears 3:1 against a white field
+    // the focus color is #8c8c8c in the light theme the tests run in: the lightest gray that still clears 3:1 against a white field
     const isRing = i => [0, 1, 2].every(channel => Math.abs(pixels[i * 4 + channel] - 140) < 14)
 
     let index = 0
@@ -74,14 +74,14 @@ const focusRingEdges = async (page, selector) => {
   }, slice.toString('base64'))
 }
 
-// the colour a switch shows when it is on, which follows the operating system's accent colour where the browser knows that keyword, so it cannot be written down here as a literal
-const switchOnColour = page => page.locator('#switch').evaluate(el => {
+// the color a switch shows when it is on, which follows the operating system's accent color where the browser knows that keyword, so it cannot be written down here as a literal
+const switchOnColor = page => page.locator('#switch').evaluate(el => {
   const probe = document.createElement('span')
   probe.style.color = window.getComputedStyle(el).getPropertyValue('--semanticFormsSwitchOnColor')
   el.closest('form').append(probe)
-  const colour = window.getComputedStyle(probe).color
+  const color = window.getComputedStyle(probe).color
   probe.remove()
-  return colour
+  return color
 })
 
 // the demo shows the javascript enhanced widgets by default; this switches it over to the lowFlow copies, which is what a visitor without javascript sees
@@ -187,7 +187,7 @@ test.describe('semantic forms', () => {
       // focusing the element should float the label above the input
       await expect(page.locator('dd label[for="name"]')).toHaveCSS('transform', 'none')
       await page.locator('[name="name"]').focus()
-      // the label floats with "translateY(-150%) scale(0.7)", which playwright reads back as a matrix. the translation is a percentage of the label's own height and so differs per field and per font, but the scale is always 0.7 and the shift is always upwards
+      // the label floats with "translateY(-150%) scale(0.7)", which playwright reads back as a matrix. the translation is a percentage of the label's own height and so differs per field and per font, but the scale is always 0.7 and the shift is always upward
       const floatMatrix = async () => ((await page.locator('dd label[for="name"]').evaluate(el => window.getComputedStyle(el).transform)).match(/-?[\d.]+/g) || []).map(Number)
       // the label transitions into place, so the settled value is the one worth asserting on
       await expect.poll(async () => (await floatMatrix())[0]).toBeCloseTo(0.7, 2)
@@ -198,7 +198,7 @@ test.describe('semantic forms', () => {
       await expect(page.locator('dd label[for="name"]')).toHaveCSS('transform', 'none')
     })
 
-    // these were each positioned with a hardcoded offset that only centered the one font size it was written for, leaving them out by a fraction of a pixel that rounds to a visible one on a display that is not high density
+    // these were each positioned with a hardcoded offset that only centered the one font size it was written for, leaving them off by a fraction of a pixel that rounds to a visible one on a display that is not high density
     test('should center the resting float label on its field', async ({ page }) => {
       expect(Math.abs(await labelCenterOffset(page, '#name'))).toBeLessThan(0.1)
     })
@@ -214,7 +214,7 @@ test.describe('semantic forms', () => {
       expect(Math.abs(offset)).toBeLessThan(0.1)
     })
 
-    // the hint's box is deliberately off centre by the ink offset, which is how far this font's letters sit from the middle of their own box, so that the shortcut itself reads centered
+    // the hint's box is deliberately off center by the ink offset, which is how far this font's letters sit from the middle of their own box, so that the shortcut itself reads centered
     test('should center the keyboard shortcut hint on its field', async ({ page }) => {
       const offset = await page.locator('span.focus-key').first().evaluate(hint => {
         const field = hint.closest('dd').querySelector('input, select, textarea').getBoundingClientRect()
@@ -1241,14 +1241,14 @@ test.describe('semantic forms', () => {
       await switchInput.click()
       await expect(switchInput).toBeChecked()
       await expect(switchInput).toHaveCSS('background-position', '16px 50%')
-      await expect(switchInput).toHaveCSS('background-color', await switchOnColour(page))
+      await expect(switchInput).toHaveCSS('background-color', await switchOnColor(page))
     })
 
     test('should render a switch that is checked in the markup as on', async ({ page }) => {
       const switchInput = page.locator('#switch-checked')
       await expect(switchInput).toBeChecked()
       await expect(switchInput).toHaveCSS('background-position', '16px 50%')
-      await expect(switchInput).toHaveCSS('background-color', await switchOnColour(page))
+      await expect(switchInput).toHaveCSS('background-color', await switchOnColor(page))
     })
 
     test('should not toggle a disabled switch', async ({ page }) => {
@@ -1395,11 +1395,91 @@ test.describe('semantic forms', () => {
       expect(await switchColor(page)).toBe('rgb(255, 0, 0)')
     })
 
+    const setPageClass = (page, html, body) => page.evaluate(([html, body]) => {
+      document.documentElement.className = html
+      document.body.className = body
+    }, [html, body])
+
     test('should define a page background variable for light and dark mode', async ({ page }) => {
       await addForm(page, controlsOnlyForm + '<form class="semanticForms dark" id="dark-page-bg-form"></form>')
       const pageBg = selector => page.locator(selector).evaluate(element => window.getComputedStyle(element).getPropertyValue('--semanticFormsPageBgColor').trim())
       expect(await pageBg('#controls-only-form')).toBe('#fff')
       expect(await pageBg('#dark-page-bg-form')).toBe('#000')
+
+      // the page has one too, which goes by the class on the body, or else by the one on the html element, or else by the system
+      await page.locator('#mode button').click() // has the page stop following the system, which would change its classes during the test
+      for (const system of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme: system })
+        for (const [html, body, mode] of [['', '', system], ['light', '', 'light'], ['dark', '', 'dark'], ['', 'light', 'light'], ['', 'dark', 'dark'], ['dark', 'light', 'light'], ['light', 'dark', 'dark']]) {
+          await setPageClass(page, html, body)
+          expect(await pageBg('html'), `${html || 'no'} class on html, ${body || 'no'} class on body, ${system} system`).toBe(mode === 'dark' ? '#000' : '#fff')
+        }
+      }
+
+      // an app's own value for the page holds inside anything with one of the classes
+      await addAppStyles(page, ':root { --semanticFormsPageBgColor: #abc }')
+      for (const mode of ['light', 'dark']) {
+        await setPageClass(page, mode, mode)
+        expect(await pageBg('body')).toBe('#abc')
+      }
+    })
+
+    test('should pick a form\'s mode by the closest light or dark class, or by the system when there is none', async ({ page }) => {
+      // the text color each form, table and button outside a form ends up with, which is black in light mode and white in dark mode
+      const modes = () => page.locator('[data-mode]').evaluateAll(elements => elements.map(element => window.getComputedStyle(element).getPropertyValue('--semanticFormsTextColor').trim() === '#fff' ? 'dark' : 'light'))
+
+      await addForm(page, `
+        <form class="semanticForms" data-mode></form>
+        <table class="semanticForms" data-mode></table>
+        <button class="semanticFormsButton" data-mode>Go</button>
+        <section class="dark">
+          <form class="semanticForms" data-mode><table class="semanticForms" data-mode></table></form>
+          <form class="semanticForms light" data-mode><table class="semanticForms" data-mode></table></form>
+          <div class="light"><button class="semanticFormsButton" data-mode>Go</button></div>
+        </section>
+        <section class="light">
+          <form class="semanticForms" data-mode></form>
+          <form class="semanticForms dark" data-mode></form>
+          <div class="dark"><table class="semanticForms" data-mode></table></div>
+        </section>`)
+      const sections = ['dark', 'dark', 'light', 'light', 'light', 'light', 'dark', 'dark']
+      await page.locator('#mode button').click() // has the page stop following the system, which would change its classes during the test
+
+      for (const system of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme: system })
+        await setPageClass(page, '', '')
+        expect(await modes()).toEqual([system, system, system, ...sections])
+        for (const mode of ['light', 'dark']) {
+          await setPageClass(page, mode, '')
+          expect(await modes()).toEqual([mode, mode, mode, ...sections])
+          await setPageClass(page, '', mode)
+          expect(await modes()).toEqual([mode, mode, mode, ...sections])
+          await setPageClass(page, mode === 'light' ? 'dark' : 'light', mode)
+          expect((await modes()).slice(0, 3)).toEqual([mode, mode, mode]) // the sections make more classes inside each other than are covered
+        }
+      }
+    })
+
+    test('should print in light mode', async ({ page }) => {
+      await addForm(page, '<div class="dark"><form class="semanticForms" id="printed-form"><fieldset><legend>Printed</legend></fieldset></form></div>')
+      await page.locator('#mode button').click() // has the page stop following the system, which would change its classes during the test
+      const read = () => page.locator('#printed-form').evaluate(form => [window.getComputedStyle(form.querySelector('legend')).color, window.getComputedStyle(form).colorScheme])
+      for (const [className, colorScheme] of [['dark', 'light'], ['', 'dark']]) { // dark because of the class, then because of the system
+        await page.locator('#printed-form').evaluate((form, className) => {
+          document.documentElement.className = ''
+          form.parentElement.className = className
+        }, className)
+        await page.emulateMedia({ media: 'screen', colorScheme })
+        expect(await read()).toEqual(['rgb(255, 255, 255)', 'dark'])
+        await page.emulateMedia({ media: 'print', colorScheme })
+        expect(await read()).toEqual(['rgb(0, 0, 0)', await page.evaluate(() => window.getComputedStyle(document.body).colorScheme)])
+      }
+    })
+
+    test('should draw a light form\'s native parts light when the system is dark', async ({ page }) => {
+      await page.emulateMedia({ colorScheme: 'dark' })
+      await addForm(page, '<div class="light"><form class="semanticForms" id="light-form"></form></div>')
+      expect(await page.locator('#light-form').evaluate(form => window.getComputedStyle(form).colorScheme)).toBe('light')
     })
 
     test('should keep the select arrow centered when the input height is changed', async ({ page }) => {
@@ -1447,7 +1527,7 @@ test.describe('semantic forms', () => {
       expect(await height('#arrow-default')).toBe(38)
       expect(await height('#arrow-short')).toBe(32)
 
-      // the arrow sits wherever the field happens to land on the pixel grid, which moves its antialiased edges by up to a pixel between fields. an arrow placed a fixed distance from the top is out by 3px at 32px and 6px at 50px, well clear of that
+      // the arrow sits wherever the field happens to land on the pixel grid, which moves its antialiased edges by up to a pixel between fields. an arrow placed a fixed distance from the top is off by 3px at 32px and 6px at 50px, well clear of that
       const atDefault = await arrowOffset('#arrow-default')
       expect(Math.abs(atDefault)).toBeLessThan(2)
       expect(Math.abs(await arrowOffset('#arrow-short') - atDefault)).toBeLessThan(1.5)
@@ -1645,7 +1725,7 @@ test.describe('semantic forms', () => {
           expect(await style(page, switchSelector, 'height')).toBe('18px')
           expect(await style(page, switchSelector, 'background-image')).toContain('radial-gradient')
           const onColor = await page.locator(switchSelector).evaluate(element => {
-            // the on colour resolved the way the browser resolves it, which may be the system accent colour
+            // the on color resolved the way the browser resolves it, which may be the system accent color
             const probe = document.createElement('div')
             probe.style.color = window.getComputedStyle(element).getPropertyValue('--semanticFormsSwitchOnColor')
             element.closest('form').append(probe)
@@ -1788,7 +1868,9 @@ test.describe('semantic forms', () => {
           <dd class="radios"><ul><li><input type="radio" id="o5"><label for="o5">r</label></li></ul></dd>
           <menu><li><button>b</button></li></menu>
           <details><summary>s</summary><p>x</p></details>
-          <p><input id="o4"><label for="o4">p</label></p>`
+          <p><input id="o4"><label for="o4">p</label></p>
+          <section class="light"><form><p><input id="o6"><label for="o6">p</label></p></form></section>
+          <section class="dark"><table><tbody><tr><td><button>b</button></td></tr></tbody></table></section>`
         document.body.append(outside)
 
         const sheet = new window.CSSStyleSheet()
@@ -1866,7 +1948,16 @@ test.describe('semantic forms', () => {
       expect(await page.evaluate(() => typeof window.semanticFormsObserver)).toBe('object')
     })
 
-    test('should pick up a form added to the shadow root afterwards', async ({ page }) => {
+    test('should follow the system\'s dark mode, or a class inside the shadow root', async ({ page }) => {
+      await page.emulateMedia({ colorScheme: 'dark' })
+      await addShadowForm(page)
+      const textColor = () => inShadow(page, '#shadow-form', form => window.getComputedStyle(form).getPropertyValue('--semanticFormsTextColor').trim())
+      expect(await textColor()).toBe('#fff')
+      await inShadow(page, '#shadow-form', form => form.classList.add('light'))
+      expect(await textColor()).toBe('#000')
+    })
+
+    test('should pick up a form added to the shadow root afterward', async ({ page }) => {
       await addShadowForm(page)
 
       await page.evaluate(() => {
@@ -2010,18 +2101,18 @@ test.describe('semantic forms', () => {
       const errors = watchConsole(page, 'error')
 
       await addForm(page, `
-        <form class="semanticForms" id="unlabelled">
+        <form class="semanticForms" id="unlabeled">
           <dl>
             <div>
               <dt></dt>
-              <dd><input id="unlabelled-input" name="unlabelled-input" type="text"></dd>
+              <dd><input id="unlabeled-input" name="unlabeled-input" type="text"></dd>
             </div>
           </dl>
         </form>`)
 
       await expect.poll(() => errors.some(error => error.includes('without a properly associated label'))).toBe(true)
       // the input is left alone rather than being half enhanced
-      await expect(page.locator('#unlabelled-input')).not.toContainClass('semanticform')
+      await expect(page.locator('#unlabeled-input')).not.toContainClass('semanticform')
     })
 
     test('should report a focus key longer than one character and use its first character', async ({ page }) => {
@@ -2141,7 +2232,7 @@ test.describe('semantic forms', () => {
   })
 
   test.describe('unusual fields', () => {
-    test('should carry on enhancing a form past a file input the user cannot change', async ({ page }) => {
+    test('should keep enhancing a form past a file input the user cannot change', async ({ page }) => {
       const errors = []
       page.on('pageerror', error => errors.push(error.message))
 
@@ -2378,12 +2469,12 @@ test.describe('semantic forms', () => {
 
     test('should leave a checkbox group alone when its dd already has a label', async ({ page }) => {
       await addForm(page, `
-        <form class="semanticForms" id="labelled-group-form">
+        <form class="semanticForms" id="labeled-group-form">
           <dl>
             <div>
-              <dt><label data-for="labelled-group">Group</label></dt>
-              <dd id="labelled-group">
-                <label for="grouped-checkbox">Already labelled</label>
+              <dt><label data-for="labeled-group">Group</label></dt>
+              <dd id="labeled-group">
+                <label for="grouped-checkbox">Already labeled</label>
                 <ul><li><input id="grouped-checkbox" name="grouped-checkbox" type="checkbox"></li></ul>
               </dd>
             </div>
@@ -2391,7 +2482,7 @@ test.describe('semantic forms', () => {
         </form>`)
 
       // the existing label is reused rather than a second one being appended
-      await expect(page.locator('#labelled-group > label')).toHaveCount(1)
+      await expect(page.locator('#labeled-group > label')).toHaveCount(1)
     })
 
     test('should wrap and mark a single radio that the author did not wrap in a div', async ({ page }) => {
@@ -2574,7 +2665,7 @@ test.describe('semantic forms', () => {
       expect(await field.evaluate(element => element.matches(':user-invalid'))).toBe(true)
       await expect(field).toHaveAttribute('aria-invalid', 'true')
 
-      // and putting it right takes both away again
+      // and correcting it takes both away again
       await field.fill('someone@example.com')
       expect(await field.evaluate(element => element.matches(':user-invalid'))).toBe(false)
       await expect(field).not.toHaveAttribute('aria-invalid')
@@ -2621,7 +2712,7 @@ test.describe('semantic forms', () => {
       expect(standalone.cursor).toBe('pointer')
     })
 
-    test('should draw a dark form\'s native parts dark, and give the page its background colour', async ({ page }) => {
+    test('should draw a dark form\'s native parts dark, and give the page its background color', async ({ page }) => {
       await addForm(page, '<form class="semanticForms dark" id="dark-form"><dl><div><dt><label for="dark-field">Dark</label></dt><dd><input type="date" id="dark-field" name="dark-field"></dd></div></dl></form>')
       expect(await page.locator('#dark-form').evaluate(el => window.getComputedStyle(el).colorScheme)).toBe('dark')
       expect(await page.evaluate(() => window.getComputedStyle(document.documentElement).getPropertyValue('--semanticFormsPageBgColor').trim())).not.toBe('')

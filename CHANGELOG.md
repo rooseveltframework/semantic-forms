@@ -1,3 +1,13 @@
+## 5.4.0
+
+- Added support for putting the `light` or `dark` class on the page, or on any other element around a form, rather than on each form, table, and button. When there is more than one, the closest to the form decides. The `light` class already worked on `<html>` and `<body>`.
+- Changed tooltips and the page's `--semanticFormsPageBgColor` variable to follow a `light` or `dark` class on `<body>` too. They only followed one on `<html>`.
+- Fixed forms and tables with the `dark` class being printed with light text on white paper. They are now printed in light mode, as they already were when it is the system that is in dark mode.
+- Fixed the browser's own parts of a form, such as a select's menu, being drawn dark on a form with the `light` class when the system is in dark mode and the page supports both.
+- Fixed forms inside a shadow root not following the system's dark mode.
+- Fixed the calendar icon in date fields being drawn black in dark mode in Chromium browsers.
+- Updated dependencies.
+
 ## 5.3.22
 
 - Added `delay` and `skip` options to the tooltips. `delay` waits the given number of milliseconds before showing a tooltip on hover or keyboard focus, and `skip` is a selector for elements that keep the browser's own title tooltip, such as `'[data-semantic-forms-clear]'` for the clear buttons.

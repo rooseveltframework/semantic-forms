@@ -58,7 +58,7 @@ semanticFormsTooltips()</code></pre>
       <p>Two more options change how every tooltip on the page behaves:</p>
 
       <ul>
-        <li><code>delay</code>: How many milliseconds the pointer has to rest on an element, or the element has to have keyboard focus, before its tooltip shows. The default, <code>0</code>, shows it straight away. A delay suits a desktop app, where tooltips usually wait a moment. A tap on a touchscreen always shows its tooltip straight away.</li>
+        <li><code>delay</code>: How many milliseconds the pointer has to rest on an element, or the element has to have keyboard focus, before its tooltip shows. The default, <code>0</code>, shows it right away. A delay suits a desktop app, where tooltips usually wait a moment. A tap on a touchscreen always shows its tooltip right away.</li>
         <li><code>skip</code>: A selector for elements that keep the browser's own title tooltip, as <code>data-no-tooltip</code> does, for markup you can't add that attribute to. For example, <code>'[data-semantic-forms-clear]'</code> leaves Semantic Forms' clear buttons alone.</li>
       </ul>
 
@@ -90,7 +90,7 @@ semanticFormsTooltips()</code></pre>
 
       <h3 id="theming">Theming</h3>
 
-      <p>The tooltip follows the page's light or dark mode: the system's setting, or a <code>light</code> or <code>dark</code> class on the <code><!--#<html>--></code> element. Override these variables to change it:</p>
+      <p>The tooltip follows the page's light or dark mode: the system's setting, or a <code>light</code> or <code>dark</code> class on the <code><!--#<html>--></code> or <code><!--#<body>--></code> element. Override these variables to change it:</p>
 
       <pre><code class='language-css'>:root {
   --semanticFormsTooltipBgColor: #333;
