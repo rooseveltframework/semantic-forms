@@ -2,27 +2,21 @@
   "name": "semantic-forms-documentation",
   "main": "test-server.js",
   "engines": {
-    "node": ">=22.20.0"
+    "node": "^22.22.0 || >=24.9.0"
   },
   "dependencies": {
     "check-if-css-is-disabled": "2.1.2",
+    "esbuild": "0.28.2",
     "express": "5.3.0",
     "highlight.js": "11.13.0",
-    "roosevelt": "0.34.12",
-    "semantic-forms": "../",
+    "roosevelt": "0.36.1",
     "sass": "2.3.0",
-    "teddy": "2.3.7",
-    "webpack": "5.114.5"
+    "semantic-forms": "../",
+    "teddy": "3.0.0"
   },
   "devDependencies": {
-    "standard": "17.1.2",
     "stylelint": "18.3.0",
     "stylelint-config-standard-scss": "18.0.0"
-  },
-  "standard": {
-    "ignore": [
-      "public/"
-    ]
   },
   "scripts": {
     "d": "node --watch test-server.js --development-mode",
@@ -34,8 +28,8 @@
     "build": "node test-server.js --build --production-mode",
     "build-dev": "node test-server.js --build --development-mode",
     "lint": "npm run standard && npm run stylelint",
-    "standard": "./node_modules/.bin/standard",
-    "stylelint": "./node_modules/.bin/stylelint \"statics/css/**/*.scss\"",
+    "standard": "standard",
+    "stylelint": "stylelint \"statics/css/**/*.scss\"",
     "start": "node test-server.js --production-mode",
     "test": "npm run lint"
   }

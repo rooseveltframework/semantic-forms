@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark">
     <meta name="format-detection" content="telephone=no">
     <meta name="description" content="A pattern library of forms based on semantic HTML enhanced with a modern UX.">
     <title>Semantic Forms</title>
@@ -11,14 +12,6 @@
     <link rel="stylesheet" href="/css/semantic-forms-styles.css">
     <script src="/js/semantic-forms-main.js" defer></script>
     <style>
-      body.light {
-        background-color: #fff;
-        color: #000;
-      }
-      body.dark {
-        background-color: #000;
-        color: #fff;
-      }
       :where(h1) {
         margin-block: 0.67em;
         font-size: 2em;
@@ -2944,21 +2937,5 @@
         </form>
       </article>
     </main>
-    <script>
-      document.addEventListener('DOMContentLoaded', () => {
-        const forms = document.querySelectorAll('.semanticForms')
-        for (const form of forms) {
-          form.addEventListener('submit', e => e.preventDefault())
-        }
-
-        const greenButtons = document.querySelectorAll('input[type="image"]')
-        for (const button of greenButtons) {
-          button.addEventListener('click', (e) => {
-            e.preventDefault()
-            window.alert('GREEN!!!')
-          })
-        }
-      })
-    </script>
   </body>
 </html>

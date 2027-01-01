@@ -1,16 +1,15 @@
 @use 'pageMode.scss' as *;
 
-// the variables are set at zero specificity, so that an app overriding one with any selector of its own, such as form.semanticForms, wins without needing a heavier selector or !important. that holds in dark mode too, whose blocks further down are written the same way
+// the variables are set at zero specificity, here and in dark mode, so that an app can override one with any selector of its own
 :where(form.semanticForms, table.semanticForms, .semanticFormsButton) {
   --semanticFormsFontFamily: sans-serif;
-  --semanticFormsCursor: pointer; // what the pointer looks like over a button, a checkbox, a select and the like. a desktop app may want default, as native controls have
+  --semanticFormsCursor: pointer; // over a button, a checkbox, a select and the like
   --semanticFormsFontSize: 16px;
   --semanticFormsFormBgColor: #fff;
   --semanticFormsFormSubBgColor: #f5f5f5;
   --semanticFormsTextColor: #000;
   --semanticFormsBorderColor: #c0c0c0;
-  // the focus ring is drawn inside the field, so what it has to stand out against is the field's own background. this is the lightest gray that still clears the 3:1 WCAG asks of a focus indicator against white; the old #c0c0c0 managed 1.8:1
-  --semanticFormsFocusColor: #8c8c8c;
+  --semanticFormsFocusColor: #808080; // WCAG asks for a contrast of 3:1, which this has on a field and on up to three nested fieldsets
   --semanticFormsSubBorderColor: #c0c0c0;
   --semanticFormsPlaceholderColor: rgba(0, 0, 0, 0.75);
   --semanticFormsScrollbarColor: #c0c0c0;
@@ -28,22 +27,10 @@
   --semanticFormsInputMaxWidth: 365px;
   --semanticFormsInputColumnMaxWidth: 1fr;
   --semanticFormsBorderRadius: 10px;
-  // the operating system's own highlight color, so a switch matches the other controls the visitor sees, with the blue kept for anything that does not know the keyword. overriding this variable still wins over both
   --semanticFormsSwitchOnColor: #2196f3;
-
-  @supports (color: AccentColor) {
-    --semanticFormsSwitchOnColor: AccentColor;
-  }
-
   --semanticFormsSwitchOffColor: #c0c0c0;
   --semanticFormsSwitchThumbColor: #fff;
-  // the browser's own autofill highlight cannot be painted over, so the form hides it and marks an autofilled field itself: see inputs.scss. it follows the system accent, so it reads as something the browser did rather than part of the form
   --semanticFormsAutofillColor: #2196f3;
-
-  @supports (color: AccentColor) {
-    --semanticFormsAutofillColor: AccentColor;
-  }
-
   --semanticFormsNestedFieldsetBgColor: oklch(from var(--semanticFormsFormSubBgColor) 0.3 c h / 0.05);
   --semanticFormsNestedFieldsetBorder: 1px rgba(0, 0, 0, .2) solid;
   --semanticFormsNestedInputBgColor: #fff;
@@ -55,10 +42,16 @@
   --semanticFormsTableBorder: 1px #c0c0c0 solid;
   --semanticFormsSelectIcon: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100' fill='%23000'%3E%3Cpolygon points='0,0 100,0 50,50'/%3E%3C/svg%3E");
   --semanticFormsCustomResizer: url("data:image/svg+xml;utf8,%3Csvg width='20' height='20' viewBox='0 0 5.2916665 5.2916666' version='1.1' id='svg5' xmlns='http://www.w3.org/2000/svg' xmlns:svg='http://www.w3.org/2000/svg'%3E%3Cdefs id='defs2' /%3E%3Cg id='layer1'%3E%3Cpath style='fill:%23aaa;stroke:%23aaa;stroke-width:0.264583;stroke-dasharray:none;stroke-opacity:1' d='M 2.8245112,5.0994569 C 4.9396993,2.9842685 4.9396993,2.9842685 4.9396993,2.9842685' id='path1034' /%3E%3Cpath style='fill:%23aaa;stroke:%23aaa;stroke-width:0.264583;stroke-dasharray:none;stroke-opacity:1' d='M 1.515747,5.0406977 C 4.8873304,1.6691138 4.8873304,1.6691138 4.8873304,1.6691138' id='path1034-1' /%3E%3Cpath style='fill:%23aaa;stroke:%23aaa;stroke-width:0.264583;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1' d='M 0.20657789,5.0909782 C 4.9312207,0.3663348 4.9312207,0.3663348 4.9312207,0.3663348' id='path1034-9' /%3E%3C/g%3E%3C/svg%3E");
-  // drawn on an 18 unit grid, the size it's shown at, so each unit is a pixel: its 2px lines are placed on whole pixels, which keeps them crisp. a grid of another size, or lines of a fractional width, put its edges between pixels, which looks jagged
+  // drawn on a grid of the size it is shown at, with its lines on whole pixels, which keeps them crisp
   --semanticFormsSearchIcon: url("data:image/svg+xml,%3Csvg%20width%3D%2218px%22%20height%3D%2218px%22%20viewBox%3D%220%200%2018%2018%22%20fill%3D%22none%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Ccircle%20cx%3D%228%22%20cy%3D%228%22%20r%3D%225%22%20stroke%3D%22%23000000%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M12%2012L16%2016%22%20stroke%3D%22%23000000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E");
-  // the color of the page the theme was designed against. the library paints nothing with it, since the page is outside the form, but an app can give the form this background so that, for example, a form in dark mode stays readable on a light page. see the theming docs
+  // the color of the page the theme was designed for. only apps use it, such as to keep a form in dark mode readable on a light page
   --semanticFormsPageBgColor: #fff;
+
+  // the operating system's own highlight color, in browsers that know it
+  @supports (color: AccentColor) {
+    --semanticFormsSwitchOnColor: AccentColor;
+    --semanticFormsAutofillColor: AccentColor;
+  }
 }
 
 form.semanticForms,
@@ -67,6 +60,7 @@ table.semanticForms {
   font-size: var(--semanticFormsFontSize);
   width: 100%;
   overflow-x: hidden;
+  interpolate-size: allow-keywords;
 
   &:not(table) {
     display: flex;
@@ -74,24 +68,17 @@ table.semanticForms {
     gap: 10px;
   }
 
-  // https://caniuse.com/wf-interpolate-size
-  @supports (interpolate-size: allow-keywords) {
-    interpolate-size: allow-keywords;
-  }
-
-  // due to the specificity of some of these rules, [hidden] won't actually hide things, so we're forcing the issue
+  // the rules that set a display would otherwise win over the hidden attribute
   [hidden] {
     display: none !important;
   }
 
-  // hides semantic forms divs if the field itself is hidden
+  // hide the <div> around a hidden field
   div:has(dd[hidden]) {
     display: none !important;
   }
 
-  // input + container style reset
-  //
-  // wrapped in :where so that this weighs no more than the form's own class and element, which an app's ordinary rule for its own markup can match
+  // in :where, so that an app's ordinary rule for its own markup wins
   :where(fieldset, label, input, select, textarea, button, menu:has(li > input, li > label, li > button, li > select, li > textarea), dl:has(dt > label, dd > input, dd > select, dd > textarea), dt:has(> input, > select, > textarea), dd:has(> input, > select, > textarea, > ul, > menu), div:has(dt, dd), dd > p) {
     color: var(--semanticFormsTextColor);
     font-family: var(--semanticFormsFontFamily);
@@ -99,9 +86,7 @@ table.semanticForms {
   }
 }
 
-// margin/padding reset for various elements commonly used in semantic-forms
-//
-// this only undoes the browser's own margins and padding, so it weighs no more than a single class: it still wins over a page's rules for bare elements, such as `p` or `div`, while any rule an app writes for its own markup inside the form, such as a row of its own design, wins over it
+// undoes the browser's own margins and padding. it wins over a page's rules for bare elements, such as `p`, and loses to any rule with a class
 :where(form, table).semanticForms :where(menu, dl, dt, dd, div, dd > p) {
   margin: 0;
   padding: 0;
@@ -109,11 +94,9 @@ table.semanticForms {
 
 @mixin dark-mode {
   --semanticFormsFormBgColor: #555;
-  --inputBackgroudColor: rgba(85,85,85,0.1);
   --semanticFormsFormSubBgColor: #2f2f2f;
   --semanticFormsTextColor: #fff;
   --semanticFormsBorderColor: #656565;
-  // as in light mode, measured against the field's own background: #656565 on #555 was 1.3:1, which is all but invisible
   --semanticFormsFocusColor: #b0b0b0;
   --semanticFormsSubBorderColor: #3f3f3f;
   --semanticFormsPlaceholderColor: rgba(255, 255, 255, 0.85);
@@ -121,22 +104,7 @@ table.semanticForms {
   --semanticFormsClearButtonColor: #fff;
   --semanticFormsButtonGradientLight: #6f6f6f;
   --semanticFormsButtonGradientDark: #373737;
-  // the operating system's own highlight color, so a switch matches the other controls the visitor sees, with the blue kept for anything that does not know the keyword. overriding this variable still wins over both
-  --semanticFormsSwitchOnColor: #2196f3;
-
-  @supports (color: AccentColor) {
-    --semanticFormsSwitchOnColor: AccentColor;
-  }
-
   --semanticFormsSwitchOffColor: #656565;
-  --semanticFormsSwitchThumbColor: #fff;
-  // as above
-  --semanticFormsAutofillColor: #2196f3;
-
-  @supports (color: AccentColor) {
-    --semanticFormsAutofillColor: AccentColor;
-  }
-
   --semanticFormsNestedFieldsetBgColor: oklch(from var(--semanticFormsFormSubBgColor) 0.9 c h / 0.05);
   --semanticFormsNestedFieldsetBorder: 1px rgba(255, 255, 255, .1) solid;
   --semanticFormsNestedInputBgColor: rgba(255, 255, 255, .15);
@@ -150,21 +118,17 @@ table.semanticForms {
   --semanticFormsCustomResizer: url("data:image/svg+xml;utf8,%3Csvg width='20' height='20' viewBox='0 0 5.2916665 5.2916666' version='1.1' id='svg5' xmlns='http://www.w3.org/2000/svg' xmlns:svg='http://www.w3.org/2000/svg'%3E%3Cdefs id='defs2' /%3E%3Cg id='layer1'%3E%3Cpath style='fill:%23c9c9c9;stroke:%23c9c9c9;stroke-width:0.264583;stroke-dasharray:none;stroke-opacity:1' d='M 2.8245112,5.0994569 C 4.9396993,2.9842685 4.9396993,2.9842685 4.9396993,2.9842685' id='path1034' /%3E%3Cpath style='fill:%23c9c9c9;stroke:%23c9c9c9;stroke-width:0.264583;stroke-dasharray:none;stroke-opacity:1' d='M 1.515747,5.0406977 C 4.8873304,1.6691138 4.8873304,1.6691138 4.8873304,1.6691138' id='path1034-1' /%3E%3Cpath style='fill:%23c9c9c9;stroke:%23c9c9c9;stroke-width:0.264583;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1' d='M 0.20657789,5.0909782 C 4.9312207,0.3663348 4.9312207,0.3663348 4.9312207,0.3663348' id='path1034-9' /%3E%3C/g%3E%3C/svg%3E");
   --semanticFormsSearchIcon: url("data:image/svg+xml,%3Csvg%20width%3D%2218px%22%20height%3D%2218px%22%20viewBox%3D%220%200%2018%2018%22%20fill%3D%22none%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Ccircle%20cx%3D%228%22%20cy%3D%228%22%20r%3D%225%22%20stroke%3D%22%23FFFFFF%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M12%2012L16%2016%22%20stroke%3D%22%23FFFFFF%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E");
   --semanticFormsPageBgColor: #000;
-
-  // the browser's own parts of the controls, such as scrollbars and date pickers, are drawn dark too
-  color-scheme: dark;
+  color-scheme: dark; // for the parts that the browser draws, such as scrollbars and date pickers
 }
 
-// the mode a form is in is picked by the closest light or dark class, which can be on the form itself or on anything around it, such as the page. a form with neither follows the system
+// a form's mode is picked by the closest light or dark class, on the form itself or around it. a form with neither follows the system
 //
-// a selector cannot ask for the closest one outright, so this works it out from the order they are in. it covers up to three inside each other, such as a dark part of a light section of a dark page
+// this matches elements whose closest class is $mode, with up to three inside each other, such as a dark part of a light section of a dark page
 @function closest-is($mode, $other) {
   @return '#{$mode}, #{$mode} *:not(#{$other}, #{$mode} #{$other} *), #{$other} #{$mode} *:not(#{$other}, #{$other} #{$mode} #{$other} *)';
 }
 
-// like the light values above, these are wrapped in :where so they weigh nothing, and an app's own override of a variable wins in dark mode just as it does in light mode. they still take over from the light values because they come later
-//
-// they are only for screens, since paper is white
+// paper is white, so dark mode is only for screens
 @media screen and (prefers-color-scheme: dark) {
   :where(form.semanticForms, table.semanticForms, .semanticFormsButton):where(:not(.light, .light *)) {
     @include dark-mode;
@@ -177,12 +141,12 @@ table.semanticForms {
   }
 }
 
-// a page that has both modes draws the browser's own parts of the controls to match the system, so a form in light mode has to ask for light ones
+// on a page with both modes, what the browser draws follows the system unless the form asks for light
 :where(form.semanticForms, table.semanticForms, .semanticFormsButton):where(#{closest-is('.light', '.dark')}) {
   color-scheme: light;
 }
 
-// the color of the page the theme was designed against, which the forms define for themselves, is defined for the whole page too, so a page can paint its own background with it: see the theming docs
+// also set for the page itself, which can use it as its background
 :where(:root) {
   --semanticFormsPageBgColor: #fff;
 }
@@ -191,9 +155,7 @@ table.semanticForms {
   --semanticFormsPageBgColor: #000;
 }
 
-// help text that a screen reader reads but the page does not draw, which the enhancement adds beside a field carrying a help icon
-//
-// it is moved out of sight rather than hidden with display: none or the hidden attribute, either of which would take it out of the accessibility tree along with the screen, leaving the field with nothing to describe it. it is taken out of flow too, so a grid or flex row it lands in does not lay it out as an item
+// text that is only for screen readers, such as that of a help icon
 .semanticFormsVisuallyHidden {
   position: absolute;
   width: 1px;

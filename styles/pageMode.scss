@@ -1,6 +1,4 @@
-// sets variables on the page's root element while the page is in dark mode, for things outside a form. the page's mode is picked like a form's is: by the light or dark class on the body, or else by the one on the html element, or else by the system
-//
-// nothing but the root is touched, since the library leaves alone whatever has not asked for its styles. :where adds no weight, so an app's own value wins, and it is only for screens, since paper is white
+// sets variables on the page's root element while the page is in dark mode, for what is outside a form. the page's mode is picked by a light or dark class on the <body>, then by one on the <html> element, and then by the system
 @mixin dark-page {
   @media screen and (prefers-color-scheme: dark) {
     :where(:root:not(.light, :has(> body.light))) {
