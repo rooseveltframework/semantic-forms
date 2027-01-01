@@ -1,13 +1,12 @@
+@use 'inkOffset.scss' as *;
 @use 'layoutScope.scss' as *;
 
-// the clear button is square, and its size is what centers it on the field
 $clearButtonSize: 25px;
 
 // how a button looks, in a form or as a .semanticFormsButton outside one
 @mixin button {
+  @include centered-padding(5px, 25px);
   appearance: none;
-  -moz-appearance: none;
-  -webkit-appearance: none;
   cursor: var(--semanticFormsCursor, pointer);
   max-width: max-content;
   background-image: linear-gradient(to bottom, var(--semanticFormsButtonGradientLight) 0%, var(--semanticFormsButtonGradientDark) 100%);
@@ -15,39 +14,26 @@ $clearButtonSize: 25px;
   border: 1px var(--semanticFormsButtonGradientDark) solid;
   corner-shape: squircle;
   border-radius: 20px;
-  // the browser centers a control's text on the middle of the box holding it, which is not quite where the letters sit. the enhancement measures that difference for the page's font, and taking it off the top padding and adding it to the bottom moves the letters rather than the box
-  padding: calc(5px - var(--semanticFormsFieldTextInkOffset, 0px)) 25px calc(5px + var(--semanticFormsFieldTextInkOffset, 0px));
   font-size: 100%;
   line-height: 1;
   user-select: none;
   transform: scale(1);
-  transition: transform 180ms;
+  transition: transform 180ms, filter 0.1s;
   text-decoration: none;
   color: var(--semanticFormsTextColor);
-
-  &:active {
-    transform: scale(0.97);
-  }
-
-  // the press is motion, so a visitor who asked for less of it gets the button without it. only the movement goes: the hover brightness below is a color change, not motion, and stays
-  @media (prefers-reduced-motion: reduce) {
-    transition: none;
-
-    &:active {
-      transform: none;
-    }
-  }
-}
-
-@mixin button-hover {
-  transition: filter 0.1s;
 
   &:hover {
     filter: brightness(1.05);
   }
+
+  @media (prefers-reduced-motion: no-preference) {
+    &:active {
+      transform: scale(0.97);
+    }
+  }
 }
 
-// the control selectors below wrap everything past the element name in :where, so each weighs no more than the form's class and the element itself. that is the weight of an app's ordinary rule, such as `form.myForm input[type=number]`, which then wins without needing an id or !important. rules that have to win over these, such as focus and invalid states, add their own state on top, and the grid layout's rules in the other files are deliberately heavier
+// a control's rules are no more specific than the form's class and an element, so that an app's ordinary rule, such as `form.myForm input[type=number]`, wins over them. :where is what keeps the rest of the selector from counting
 .semanticForms {
   input:where(:not([type=submit], [type=reset], [type=button], [type=image], [type=checkbox], [type=radio])),
   select {
@@ -61,7 +47,7 @@ $clearButtonSize: 25px;
     cursor: var(--semanticFormsCursor, pointer);
   }
 
-  // this styles the label rather than the control, so it keeps the weight it has always had. rules elsewhere are written to lose to it, such as the subtext color in the lowFlow layout
+  // not in :where, since it has to win over the subtext color in the lowFlow layout
   input[type=checkbox],
   input[type=radio] {
     & ~ label:first-of-type {
@@ -80,45 +66,33 @@ $clearButtonSize: 25px;
     touch-action: manipulation;
     outline: none;
 
-    // custom focus highlight
-    //
-    // drawn inside the element rather than around it: forms clip their horizontal overflow, so a ring painted outside the box loses its outer edge on any field sitting flush against the form's edge, which made the highlight look thinner there than everywhere else
+    // the focus ring is inside the field, since the form cuts off what sticks out at its edges
     &:focus {
       outline: none;
       box-shadow: inset 0 0 0 2px var(--semanticFormsFocusColor);
 
-      // forced colors mode drops box shadows, which would leave the field with no focus ring at all, so it is drawn as a real outline there. the negative offset puts it inside the box, where the shadow is, so a field sitting flush against the form's edge does not have it clipped
+      // forced colors mode has no box shadows
       @media (forced-colors: active) {
         outline: 2px solid Highlight;
         outline-offset: -2px;
       }
     }
 
-    // the browser centers a control's text on the middle of the box holding it, which is not quite where the letters sit. the enhancement measures that difference for the page's font, and taking it off the top padding and adding it to the bottom moves the letters rather than the box
-    //
-    // textareas are left out: their text starts at the top and runs down, so there is no single line to center, and shifting it up only crops the last one against the bottom edge. selects are left out too and padded further down, because the browser places the text of a select differently from the text a field draws inside itself
-    //
-    // the right padding matches the left here. the extra room kept for the clear and show password buttons is added below, only where the enhancement puts those buttons
     &:where(:not([type=range], textarea, select)) {
-      padding: calc(6px - var(--semanticFormsFieldTextInkOffset, 0px)) 20px calc(6px + var(--semanticFormsFieldTextInkOffset, 0px)) 20px;
+      @include centered-padding(6px, 20px);
     }
 
-    // the clear button and the show password button are only ever added to fields in the grid layout, inside a <dd>, so only there does the field keep room for them on the right. a field anywhere else would have its text cut short for a button it does not have
-    //
-    // the <dd> is wrapped in :where along with everything else, so that this weighs the same as the rule above and wins by coming after it rather than by being heavier
-    //
-    // a <dl> in a customLayout element gets no buttons either, so it keeps no room for them: see layoutScope.scss
-    @at-root .semanticForms :where(dl#{$notCustomLayout} dd) input:where(:not([type=submit], [type=reset], [type=button], [type=image], [type=checkbox], [type=radio], [type=range])) {
+    // room for the clear and show password buttons, which only fields in the grid layout have
+    @at-root .semanticForms :where(dl#{$notCustomLayout} dd) input:where(:not([type=submit], [type=reset], [type=button], [type=image], [type=checkbox], [type=radio], [type=range], [type=color])) {
       padding-right: 30px;
     }
 
-    // input type styling
     @at-root .semanticForms :where(dl#{$notCustomLayout} dd) input:where([type=password], [type=text]:has(~ button.show)) {
       padding-right: 55px;
     }
 
     &:where([type=search]) {
-      padding: calc(6px - var(--semanticFormsFieldTextInkOffset, 0px)) 20px calc(6px + var(--semanticFormsFieldTextInkOffset, 0px)) 32px;
+      @include centered-padding(6px, 20px, 32px);
       background: var(--semanticFormsSearchIcon) no-repeat 10px;
       background-color: var(--semanticFormsFormBgColor);
       background-size: 18px;
@@ -145,10 +119,8 @@ $clearButtonSize: 25px;
       padding: 4px 10px;
     }
 
-    // in the grid a color field fills its column, and keeps room for its clear button. elsewhere it is as wide as the other controls, and has no clear button to make room for
     @at-root .semanticForms :where(dl#{$notCustomLayout} dd) input:where([type=color]) {
       min-width: 100%;
-      padding-right: 30px;
     }
 
     &:where([type=file]) {
@@ -162,40 +134,26 @@ $clearButtonSize: 25px;
     }
   }
 
-  // these style the labels and buttons beside a field rather than the field itself, so they keep the weight they have always had, which rules elsewhere are written around
   input:not([type=submit], [type=reset], [type=button], [type=image], [type=checkbox], [type=radio]),
   select,
   textarea {
-    &[disabled] {
-      ~ label:first-of-type {
-        opacity: 0.5;
-      }
-
-      ~ label + button {
-        display: none;
-      }
+    &[disabled] ~ label:first-of-type {
+      opacity: 0.5;
     }
   }
 
   select {
+    @include centered-padding(6px, 30px, 20px, var(--semanticFormsTextInkOffset, 0px));
     cursor: var(--semanticFormsCursor, pointer);
-    // the browser centers a control's text on the middle of the box holding it, which is not quite where the letters sit. the enhancement measures that difference for the page's font, and taking it off the top padding and adding it to the bottom moves the letters rather than the box
-    padding: calc(6px - var(--semanticFormsTextInkOffset, 0px)) 30px calc(6px + var(--semanticFormsTextInkOffset, 0px)) 20px;
 
-    // single selects
     &:where(:not([multiple])) {
-      // custom dropdown graphic on select element
       background-image: var(--semanticFormsSelectIcon);
       background-size: 14px;
-      // the icon is a 14px square with its arrow drawn in the top half, so it is centered on the field and then moved down to bring the arrow rather than the square to the middle. a fixed 16px from the top only did that at the default 38px height, and left the arrow off center whenever --semanticFormsInputHeight or the height of the select was overridden. a percentage is taken from the room left over once the icon is placed, so at 38px this is still exactly 16px
-      background-position: calc(100% - 8px) calc(50% + 5px);
+      background-position: calc(100% - 8px) calc(50% + 5px); // the arrow is in the top half of the icon
       background-repeat: no-repeat;
-      -webkit-appearance: none;
-      -moz-appearance: none;
       appearance: none;
     }
 
-    // multi-selects
     &:where([multiple]) {
       min-height: 38px;
       height: 100px;
@@ -227,18 +185,15 @@ $clearButtonSize: 25px;
     }
   }
 
-  // as with the other fields, the room on the right for the clear button is only kept where the enhancement adds one
   :where(dl#{$notCustomLayout} dd) textarea {
     padding-right: 30px;
   }
 
-  // buttons
+  // the clear and show password buttons, centered on the field
   button.clear, button.show {
     cursor: var(--semanticFormsCursor, pointer);
     appearance: none;
-    -webkit-appearance: none;
     position: absolute;
-    // centered on the field from its own size rather than by a fixed offset, so that it stays centered when the field height is overridden
     top: calc(var(--semanticFormsInputTopMargin) + (var(--semanticFormsInputHeight) - #{$clearButtonSize}) / 2);
     right: 0;
     width: $clearButtonSize;
@@ -261,36 +216,25 @@ $clearButtonSize: 25px;
     }
   }
 
-  // custom styling of clear button on textarea
-  textarea ~ .clear {
-    bottom: auto;
-  }
-
-  // hide clear/show button while placeholder text is visible
-  input:placeholder-shown ~ .clear,
-  input:placeholder-shown ~ .show,
-  textarea:placeholder-shown ~ .clear,
+  // they are hidden while the field is empty or cannot be edited. the enhancement shows a file field's clear button itself
+  :is(input, textarea):is(:placeholder-shown, :read-only, :disabled) ~ .clear,
+  input:is(:placeholder-shown, :disabled) ~ .show,
   input[type=file] ~ .clear {
     display: none;
   }
 
-  // a field the user cannot edit has no clear button to begin with, but one that is made readonly or disabled after the enhancement ran still has the button it was given
-  input:read-only ~ .clear,
-  textarea:read-only ~ .clear {
-    display: none;
-  }
-
-  // button styling
   input:where([type=submit], [type=reset], [type=button]),
   button:where(:not(.clear, .show)),
   .button-link {
     @include button;
   }
 
-  input:where([type=submit], [type=reset], [type=button], [type=image]),
-  button:where(:not(.clear, .show)),
-  .button-link {
-    @include button-hover;
+  input:where([type=image]) {
+    transition: filter 0.1s;
+
+    &:hover {
+      filter: brightness(1.05);
+    }
   }
 
   .button-link {
@@ -302,13 +246,13 @@ $clearButtonSize: 25px;
     }
   }
 
-  // invalid styling
+  // text that only shows while the field beside it is invalid
   [data-invalid-text] {
     display: none;
     color: var(--semanticFormsInvalid);
   }
 
-  // the message semanticForms.setInvalid puts beside a field, which is shown wherever it was put, since it's only there while the field is invalid
+  // the message semanticForms.setInvalid adds
   .semanticFormsInvalidText {
     display: block;
     margin: 0;
@@ -329,7 +273,7 @@ $clearButtonSize: 25px;
     }
   }
 
-  // the subtext and the message beside an invalid field keep the weight they have always had, since they are not the field itself, and the layouts' own subtext rules are written to lose to them
+  // not in :where, since these have to win over the layouts' own subtext rules
   input:not([type=submit], [type=reset], [type=button], [type=image]),
   select,
   textarea {
@@ -357,14 +301,9 @@ $clearButtonSize: 25px;
     }
   }
 
-  // a checkbox carrying the switch attribute is a switch
-  // https://html.spec.whatwg.org/multipage/input.html#the-switch-attribute
+  // a checkbox with the switch attribute, for browsers that do not draw one as a switch: https://html.spec.whatwg.org/multipage/input.html#the-switch-attribute
   //
-  // browsers without native support render an ordinary checkbox, so it is drawn here instead: the element's background is the track and the thumb is a circle painted on top of it, which slides across when it is checked
-  //
-  // the thumb used to be the background showing through a gap in an inset shadow, which left it flat on the side facing the track and stepped where that flat side met the rounded ends. a circle has a round edge all the way around, and the browser draws its curve smoothly
-  //
-  // this comes after the invalid styling on purpose: the invalid border outweighs the switch's own, as it always has, while a checked switch still colors that border in its on color, which needs it to come later now that both weigh the same
+  // the element is the track, and its background image is the thumb. it comes after the invalid styling so that the border of a switch that is on keeps its color
   input:where([type=checkbox][switch]) {
     appearance: none;
     box-sizing: border-box;
@@ -373,9 +312,7 @@ $clearButtonSize: 25px;
     border-radius: 999px;
     background-color: var(--semanticFormsSwitchOffColor);
     border: 1px solid var(--semanticFormsSwitchOffColor);
-    // the color stops a pixel short of the edge so the browser has a band to shade across. a stop at the very edge gives it nothing to work with and it draws the circle as a polygon
-    //
-    // the box the circle is drawn in is exactly as tall as the space inside the border, so centering it lands on a whole pixel. a box any smaller leaves an odd number of pixels to share between top and bottom, and each browser rounds that half pixel its own way
+    // a circle that fades out over its last pixel, which smooths its edge. it is as tall as the space inside the border, which keeps it on whole pixels
     background-image: radial-gradient(circle 7px at center, var(--semanticFormsSwitchThumbColor) 6px, transparent 7px);
     background-size: 16px 16px;
     background-position: 0 center;
@@ -386,7 +323,7 @@ $clearButtonSize: 25px;
     &:checked {
       background-color: var(--semanticFormsSwitchOnColor);
       border-color: var(--semanticFormsSwitchOnColor);
-      background-position: 16px center; // the far end of the 32px of space inside the border, less the 16px the thumb occupies
+      background-position: 16px center;
     }
 
     &:focus-visible {
@@ -404,7 +341,6 @@ $clearButtonSize: 25px;
       opacity: 0.5;
     }
 
-    // the track and the thumb must stay distinguishable when colors are overridden
     @media (forced-colors: active) {
       forced-color-adjust: none;
       background-color: Canvas;
@@ -417,34 +353,17 @@ $clearButtonSize: 25px;
     }
   }
 
-  // the browser paints an autofilled field in its own color, which no background of ours can override, so a shadow the size of the field covers it and the form keeps its theme
-  //
-  // that color is also the only sign the browser gives that it filled the field, and a visitor who cannot tell those colors apart never had it. so the field is marked here too, by a bar down its inline start edge: a second shadow, which takes up no space and shifts nothing, rather than a border, which would move the text. the two are listed with the bar first, since the earlier shadow in the list is drawn on top
-  //
-  // the :autofill and :-webkit-autofill rules are written separately on purpose. a browser that does not know one of the two selectors throws the whole rule away, which with both in one list would leave the field looking autofilled in the browser's colors
-  $semanticFormsAutofillShadow: inset 3px 0 0 var(--semanticFormsAutofillColor), inset 0 0 0 1000px var(--semanticFormsFormBgColor);
+  // the browser gives an autofilled field a background color of its own, which cannot be overridden, so the second shadow covers it. the first is a bar at the start of the field, which marks it as autofilled without relying on a color
+  $autofill: inset 3px 0 0 var(--semanticFormsAutofillColor), inset 0 0 0 1000px var(--semanticFormsFormBgColor);
 
-  input:autofill,
-  textarea:autofill,
-  select:autofill {
-    box-shadow: #{$semanticFormsAutofillShadow};
+  :is(input, textarea, select):autofill {
+    box-shadow: $autofill;
 
     &:focus {
-      box-shadow: inset 0 0 0 2px var(--semanticFormsFocusColor), #{$semanticFormsAutofillShadow};
+      box-shadow: inset 0 0 0 2px var(--semanticFormsFocusColor), $autofill;
     }
   }
 
-  input:-webkit-autofill,
-  textarea:-webkit-autofill,
-  select:-webkit-autofill {
-    box-shadow: #{$semanticFormsAutofillShadow};
-
-    &:focus {
-      box-shadow: inset 0 0 0 2px var(--semanticFormsFocusColor), #{$semanticFormsAutofillShadow};
-    }
-  }
-
-  // update for scrollbars
   @supports (scrollbar-color: auto) {
     textarea {
       scrollbar-color: var(--semanticFormsScrollbarColor) transparent;
@@ -465,9 +384,8 @@ $clearButtonSize: 25px;
   }
 }
 
-// a button outside a semanticForms form, which looks like one inside one, so that a page doesn't have to wrap a button in a form to have it match the form's buttons
+// a button outside a form that looks like one inside it
 .semanticFormsButton:where(button, input, a) {
-  @include button;
-  @include button-hover;
   font-family: var(--semanticFormsFontFamily);
+  @include button;
 }

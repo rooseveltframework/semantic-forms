@@ -1,3 +1,51 @@
+## 5.4.1
+
+- Breaking: Renamed the `seperator` class in a range field's label to `separator`.
+- Reduced the size of `semantic-forms.css` by 35% and `semantic-forms.min.js` by 20%.
+- Fixed an error when importing the library in Node.js, such as in an app that renders on a server.
+- Fixed the `main` file in `package.json` needing files that are not in the package.
+- Fixed the unminified builds having their whitespace removed.
+- Fixed the standalone builds not declaring their global variable on pages with an AMD loader.
+- Fixed garbled symbols in shortcut hints on pages that do not declare a character encoding.
+- Fixed deprecation warnings when compiling the Sass source with some versions of Sass.
+- Fixed inputs not being enhanced when they have no `type`, or an unknown or upper-case one.
+- Fixed fields whose label is not in a `<dt>` being only partly enhanced.
+- Fixed `col-#` and `colspan-#` classes doing nothing on the `<dd>` of a checkbox, or of a group of checkboxes or radios.
+- Fixed classes such as `col-12` and `colspan-10` being treated as `col-1` and `colspan-1`.
+- Fixed an error in keyboard shortcuts when the browser autofills a field.
+- Fixed keyboard shortcuts doing nothing for a field in a closed tab.
+- Fixed keyboard shortcuts for special characters on keyboard layouts that type them with other keys.
+- Fixed the keyboard shortcut of a field that was removed from the page still blocking its key.
+- Fixed duplicate keyboard shortcuts not being reported when one is upper case and the other is lower case.
+- Fixed an empty hint being drawn for an empty `data-focus-key`.
+- Fixed undoing a cleared field with caps lock on, and redoing it with ctrl+shift+z.
+- Fixed undo in one field restoring another that was cleared.
+- Fixed an error when undoing after clearing a file field.
+- Fixed an error when pressing enter in a `data-auto-grow` field outside a `<form>`.
+- Fixed textareas getting the wrong number of rows with `line-height: normal` or `box-sizing: content-box`.
+- Fixed the page scrolling while typing in a tall textarea near the end of the page.
+- Fixed ranges, file fields, textareas, and `aria-invalid` being out of date after a form is reset.
+- Fixed `aria-invalid` staying on the other radios in a required group after one is picked.
+- Fixed an app's own `aria-invalid` being removed.
+- Fixed screen readers not reading `data-invalid-text` with its field.
+- Fixed an invalid field in a closed tab not being shown when its form is submitted.
+- Fixed a tab without a `<legend>` taking the one from a fieldset nested inside it.
+- Fixed switches with an `id` not being enhanced outside a `<dl>`.
+- Fixed switches being draggable in a disabled `<fieldset>`, or with the right mouse button.
+- Fixed a click on a switch being ignored after dragging it by touch.
+- Fixed an app's own button being hidden beside a disabled textarea.
+- Fixed the show password button not being reachable with the keyboard.
+- Fixed color fields leaving space for a clear button that is never shown.
+- Fixed the clear button not being hidden in Safari on a password field that is disabled later.
+- Fixed buttons not animating when pressed.
+- Fixed text being off center in browsers that block reading a canvas, such as Firefox with `privacy.resistFingerprinting`.
+- Fixed the focus ring having too little contrast on nested fieldsets in light mode.
+- Fixed tooltips staying on the page in Firefox after their element is removed.
+- Fixed an empty tooltip showing when a title is emptied during the `delay`.
+- Fixed line breaks in titles being lost in tooltips.
+- Fixed a deprecation warning in Chrome from the tooltip styles.
+- Updated dependencies.
+
 ## 5.4.0
 
 - Added support for putting the `light` or `dark` class on the page, or on any other element around a form, rather than on each form, table, and button. When there is more than one, the closest to the form decides. The `light` class already worked on `<html>` and `<body>`.

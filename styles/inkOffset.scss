@@ -1,0 +1,6 @@
+// the letters of a font do not sit exactly in the middle of their line. lib/inkOffset.js measures how far off they are, and wherever text is centered that is taken off again
+//
+// this does it for the text in a field or on a button, by moving it from the top padding to the bottom
+@mixin centered-padding($vertical, $right, $left: $right, $offset: var(--semanticFormsFieldTextInkOffset, 0px)) {
+  padding: calc($vertical - $offset) $right calc($vertical + $offset) $left;
+}

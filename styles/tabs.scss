@@ -1,5 +1,5 @@
 .semanticForms {
-  // before the enhancement runs this is a plain stack of fieldsets, which is how it stays in a browser without javascript. the rules below only apply once the tabs have been built
+  // without javascript, a tab group is a stack of fieldsets
   .tabs.semanticFormsTabsActive {
     display: flex;
     flex-direction: column;
@@ -10,9 +10,7 @@
       flex-wrap: wrap;
       align-items: flex-end;
       gap: 3px;
-
-      // the selected tab sits over the panel's top border to join the two together
-      margin-bottom: -1px;
+      margin-bottom: -1px; // the selected tab covers the panel's border, which joins the two
     }
 
     button[role=tab] {
@@ -28,59 +26,44 @@
       text-overflow: ellipsis;
       white-space: nowrap;
       overflow: hidden;
-
-      // an unselected tab is raised like the library's buttons are
       background-image: linear-gradient(to bottom, var(--semanticFormsButtonGradientLight) 0%, var(--semanticFormsButtonGradientDark) 100%);
       background-origin: border-box;
       border: 1px solid var(--semanticFormsSubBorderColor);
       border-radius: var(--semanticFormsBorderRadius) var(--semanticFormsBorderRadius) 0 0;
-      transition: padding 120ms ease-out;
 
-      &:hover:not([aria-selected=true]) {
-        padding-bottom: 12px;
-      }
-
-      // the nudge on hover is decoration rather than a state worth keeping, so under reduced motion the tab neither moves nor animates
-      @media (prefers-reduced-motion: reduce) {
-        transition: none;
-
-        &:hover:not([aria-selected=true]) {
-          padding-bottom: 9px; // the padding the tab has when it is not hovered
-        }
-      }
-
-      // the selected tab is part of the panel: same fill, and no border between the two
       &[aria-selected=true] {
         background-image: none;
         background-color: var(--semanticFormsFormSubBgColor);
-        padding-bottom: 12px;
       }
 
-      // matches the highlight the inputs use, drawn inside so it is never clipped
       &:focus-visible {
         outline: none;
         box-shadow: inset 0 0 0 2px var(--semanticFormsFocusColor);
       }
     }
 
-    // the border facing the panel is left transparent rather than painted in the fill color so that the fill itself, which reaches under the border, is what covers the panel's border. that keeps the join working whatever the fill happens to be
-    &:not(.vertical) button[role=tab][aria-selected=true] {
-      border-bottom-color: transparent;
+    &:not(.vertical) button[role=tab] {
+      @media (prefers-reduced-motion: no-preference) {
+        transition: padding 120ms ease-out;
+
+        &:hover {
+          padding-bottom: 12px;
+        }
+      }
+
+      &[aria-selected=true] {
+        padding-bottom: 12px;
+        border-bottom-color: transparent; // which shows the tab's background, over the panel's border
+      }
     }
 
-    // the panel is a fieldset already, so it only needs joining to the strip above it. only a child of the group is a panel, which is the same set the enhancement builds tabs from, so a fieldset the author nested inside a panel keeps its own corners rather than being squared off against a strip it has nothing to do with
     > fieldset {
       margin: 0;
       border-top-left-radius: 0;
       border-top-right-radius: 0;
     }
 
-    // the fieldset rules set a display, which the hidden attribute cannot override on its own
-    fieldset[hidden] {
-      display: none;
-    }
-
-    // a vertical group puts the strip in a column down the start side of the panels
+    // a vertical group has its tabs in a column beside the panel
     &.vertical {
       flex-direction: row;
       align-items: stretch;
@@ -91,8 +74,6 @@
         align-items: stretch;
         flex: none;
         max-width: 40%;
-
-        // the selected tab sits over the panel's start border to join the two together
         margin-bottom: 0;
         margin-inline-end: -1px;
       }
@@ -102,45 +83,32 @@
         border-radius: 0;
         border-start-start-radius: var(--semanticFormsBorderRadius);
         border-end-start-radius: var(--semanticFormsBorderRadius);
-
-        // an unselected tab is a flat fill halfway between the two button gradient colors
         background-image: none;
         background-color: color-mix(in srgb, var(--semanticFormsButtonGradientLight), var(--semanticFormsButtonGradientDark));
 
-        // an unselected tab is set in from the start edge and the selected one reaches it, the same way the horizontal strip raises the selected tab
-        //
-        // a tab reaching the edge takes the inset into its padding, so its margin and padding always add up to the same and the strip, as wide as its widest tab, keeps its width
+        // a hovered or selected tab reaches the edge. its margin becomes padding, so that the tabs keep their width
         margin-inline-start: 3px;
-        padding-inline-start: 20px;
-        transition: margin-inline-start 120ms ease-out, padding-inline-start 120ms ease-out;
 
-        &:hover:not([aria-selected=true]) {
-          padding-bottom: 9px;
-          margin-inline-start: 0;
-          padding-inline-start: 23px;
-        }
+        @media (prefers-reduced-motion: no-preference) {
+          transition: margin-inline-start 120ms ease-out, padding-inline-start 120ms ease-out;
 
-        @media (prefers-reduced-motion: reduce) {
-          transition: none;
-
-          &:hover:not([aria-selected=true]) {
-            margin-inline-start: 3px;
-            padding-inline-start: 20px;
+          &:hover {
+            margin-inline-start: 0;
+            padding-inline-start: 23px;
           }
         }
 
         &[aria-selected=true] {
-          padding-bottom: 9px;
           margin-inline-start: 0;
           padding-inline-start: 23px;
           background-color: var(--semanticFormsFormSubBgColor);
 
-          // no end border, so the top and bottom borders run straight to the tab's end with no corner joint to lighten them. the fill stays out from under those borders so it cannot lighten them where they cross the panel's border either. the border's pixel goes to the padding, keeping the tab as wide
+          // without a border on the panel's side, the top and bottom borders run straight into the panel's
           border-inline-end-width: 0;
           padding-inline-end: 21px;
           background-clip: padding-box;
 
-          // painted above the panel with a pixel of its fill past its end, between its top and bottom borders, so the fill still covers the panel's start border when the strip's width is fractional and the browser snaps the two to different device pixels
+          // a pixel of its background past its end covers the panel's border
           position: relative;
           z-index: 1;
           --semanticFormsTabJoin: 2px 0 0 -1px var(--semanticFormsFormSubBgColor);
@@ -166,18 +134,17 @@
     }
   }
 
-  // inside a fieldset the panels are nested fieldsets, so they take the darkened nested treatment. the strip has to follow them or the selected tab reads as a different surface from the panel it is joined to
+  // inside a fieldset, the panels are darkened like any nested fieldset, and so are their tabs
   fieldset .tabs.semanticFormsTabsActive button[role=tab] {
     border: var(--semanticFormsNestedFieldsetBorder);
 
     &[aria-selected=true] {
-      // the nested fill is translucent, and a translucent fill cannot hide the panel's top border underneath it, which is what leaves a line across the bottom of the selected tab. so the same color is rebuilt opaquely here: the tint painted as a layer over the surface the panel sits on comes out at the panel's exact color, and covers
+      // the darker color is translucent, so it is drawn over the color behind the panel to cover the panel's border
       background-color: var(--semanticFormsFormSubBgColor);
       background-image: linear-gradient(var(--semanticFormsNestedFieldsetBgColor), var(--semanticFormsNestedFieldsetBgColor));
     }
   }
 
-  // the strip of fill past a selected vertical tab's end is rebuilt the same way, as the tint layered over the surface
   fieldset .tabs.semanticFormsTabsActive.vertical button[role=tab][aria-selected=true] {
     --semanticFormsTabJoin: 2px 0 0 -1px var(--semanticFormsNestedFieldsetBgColor), 2px 0 0 -1px var(--semanticFormsFormSubBgColor);
 

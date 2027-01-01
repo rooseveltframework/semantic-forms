@@ -4,6 +4,7 @@
 @use 'styles/colspan.scss';
 @use 'styles/tabs.scss';
 @use 'styles/lowFlow.scss';
+@use 'styles/inkOffset.scss' as *;
 @use 'styles/layoutScope.scss' as *;
 
 .semanticForms {
@@ -22,13 +23,10 @@
       background-color: var(--semanticFormsNestedFieldsetBgColor);
       border: var(--semanticFormsNestedFieldsetBorder);
       margin: 0;
-
     }
   }
 
-  // add opacity to styled inputs to prevent blending with background
-  //
-  // the nesting is wrapped in :where so that this weighs no more than the field rules it overrides, and wins over them by coming later. a search field keeps its own background, as it always has
+  // fields on a darkened background, except a search field, which keeps its own background
   :where(fieldset fieldset, fieldset details) {
     input:where(:not([type=submit], [type=reset], [type=button], [type=image], [type=checkbox], [type=radio], [type=search])),
     select,
@@ -56,47 +54,48 @@
       transition: opacity 250ms ease-in, visibility 0ms ease-in 250ms;
     }
 
-    @supports (interpolate-size: allow-keywords) { // https://caniuse.com/wf-interpolate-size
-      transition: opacity 250ms ease-in, visibility 0ms ease-in 250ms, height 250ms;
-
+    // the height can only be animated in browsers that have this
+    @supports (interpolate-size: allow-keywords) {
       &::details-content {
         height: 0;
         overflow: hidden;
-        transition: height 250ms, content-visibility 250ms;
-        transition-behavior: allow-discrete;
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        &::details-content {
+          transition: height 250ms, content-visibility 250ms;
+          transition-behavior: allow-discrete;
+        }
       }
     }
 
     summary {
       cursor: pointer;
-      margin: 0;
-      margin-bottom: 10px;
+      margin: 0 0 10px;
       line-height: 1;
       position: absolute;
-      // the ink offset comes off here as it does elsewhere, so the words rather than the box holding them line up
       top: calc(10px - var(--semanticFormsTextInkOffset, 0px));
       left: 22px;
-      transition: top 250ms;
 
+      // the browser's own arrow cannot be animated
       &::-webkit-details-marker,
       &::marker {
-        content: ''; // hide default arrow, as it cannot be animated
+        content: '';
       }
 
       &::before {
-        // custom arrow
         content: '';
         border-width: .4rem;
         border-style: solid;
         border-color: transparent transparent transparent var(--semanticFormsTextColor);
         position: absolute;
-        // centered on the line of text beside it: the arrow is 0.8rem tall and the line is 1em, so half the difference puts it in the middle, less the measured ink offset because the letters do not sit in the middle of their own line either. it was pinned to the top of the line before
-        top: calc((1em - 0.8rem) / 2 + var(--semanticFormsFieldTextInkOffset, 0px));
-        // far enough from the words to read as a separate mark rather than part of the first letter
+        top: calc((1em - 0.8rem) / 2 + var(--semanticFormsFieldTextInkOffset, 0px)); // the middle of the letters
         left: -14px;
-        transform: rotate(0);
         transform-origin: .2rem 50%;
-        transition: 250ms transform ease;
+
+        @media (prefers-reduced-motion: no-preference) {
+          transition: 250ms transform ease;
+        }
       }
     }
 
@@ -115,34 +114,13 @@
         }
       }
 
-      summary {
-        &::before {
-          transform: rotate(90deg);
-        }
+      > summary::before {
+        transform: rotate(90deg);
       }
 
       & > dl:first-of-type#{$notCustomLayout} {
         margin-top: 15px;
         margin-bottom: 15px;
-      }
-    }
-
-    // opening and closing the panel changes its height, and the marker beside the summary turns: both are motion, and both are dropped for a visitor who asked for less of it. the fade is a color change rather than movement, so it is left running
-    @media (prefers-reduced-motion: reduce) {
-      @supports (interpolate-size: allow-keywords) {
-        transition: opacity 250ms ease-in, visibility 0ms ease-in 250ms;
-
-        &::details-content {
-          transition: none;
-        }
-      }
-
-      summary {
-        transition: none;
-
-        &::before {
-          transition: none;
-        }
       }
     }
   }
@@ -154,15 +132,7 @@
     border: var(--semanticFormsNestedFieldsetBorder);
   }
 
-  details details[open] summary::before {
-    transform: rotate(90deg);
-  }
-
-  details details:not([open]) summary::before {
-    transform: rotate(0deg);
-  }
-
-  // the grid layout. none of it applies inside a customLayout element, where the app lays the <dl> out itself: see layoutScope.scss
+  // the grid layout
   dl#{$notCustomLayout} {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(var(--semanticFormsInputMinWidth), var(--semanticFormsInputColumnMaxWidth)));
@@ -182,8 +152,7 @@
           width: max-content;
 
           input, select {
-            // this is not currently supported in FireFox or Safari, and is progressively enhanced with JS
-            field-sizing: content;
+            field-sizing: content; // lib/inputEnhancements.js does this in browsers that do not have it
             min-width: 150px;
             max-width: max-content;
           }
@@ -204,7 +173,6 @@
         gap: 10px;
         max-width: 100%;
 
-        // checkbox/radio
         &.singleCheckbox,
         &.singleRadio {
           display: grid;
@@ -213,7 +181,6 @@
           padding-left: 11px;
           gap: 5px 10px;
 
-          // a switch is wider than a checkbox, so it needs a wider column to sit in
           &:has(input[type=checkbox][switch]) {
             grid-template-columns: 34px 1fr;
           }
@@ -236,7 +203,6 @@
           margin: 0;
         }
 
-        // checkbox/radio groups
         &.checkboxes, &.radios {
           ul {
             display: flex;
@@ -265,7 +231,7 @@
           }
         }
 
-        // singular button
+        // a button on its own
         &:has(button:only-child, input[type=button]:only-child, input[type=submit]:only-child, input[type=reset]:only-child) {
           margin-left: 0;
 
@@ -274,31 +240,28 @@
           }
         }
 
-        // place buttons next to input
+        // a field with buttons next to it
         &:has(input ~ button:not(.clear, .show), input ~ input[type=submit], input ~ input[type=reset], input ~ input[type=button], select ~ button:not(.clear, .show),select ~ input[type=submit],select ~ input[type=reset],select ~ input[type=button]) {
           display: grid;
           grid-template-columns: 2fr 1fr;
 
           button.clear, button.show {
-            right: 36%; // adjust clear/show button to grid
+            right: 36%;
           }
 
-          // inputs take up first section of columns
           input:not([type="submit"]), select, textarea {
             grid-row: 1 / 2;
             grid-column: 1 / 2;
           }
 
-          // buttons take up second section of columns
           button:not(.clear, .show),
           input[type="submit"]:not(.clear, .show),
           input[type="button"]:not(.clear, .show) {
+            @include centered-padding(10px, 10px);
             grid-row: 1 / 2;
             grid-column: 2 / 3;
             width: 100%;
             max-width: 100%;
-            // reduced from the default so more of the button's text fits. the vertical halves carry the measured ink offset, as they do on every other control, so the words sit in the middle of the button rather than the box holding them sitting there
-            padding: calc(10px - var(--semanticFormsFieldTextInkOffset, 0px)) 10px calc(10px + var(--semanticFormsFieldTextInkOffset, 0px));
             height: var(--semanticFormsInputHeight);
             text-overflow: ellipsis;
             white-space: nowrap;
@@ -347,19 +310,11 @@
     }
   }
 
-  div#{$notCustomLayout}:has(.align-start) {
-    display: flex;
-    justify-content: start;
-  }
-
-  div#{$notCustomLayout}:has(.align-center) {
-    display: flex;
-    justify-content: center;
-  }
-
-  div#{$notCustomLayout}:has(.align-end) {
-    display: flex;
-    justify-content: end;
+  @each $side in start, center, end {
+    div#{$notCustomLayout}:has(.align-#{$side}) {
+      display: flex;
+      justify-content: $side;
+    }
   }
 }
 
@@ -400,19 +355,18 @@ table.semanticForms {
     border-right: none;
   }
 
-  // the last row draws no bottom border, since the table draws its own. in a table with a footer, that is the footer's last row, and the body's last row keeps its border, which divides the body from the footer
+  // the last row of the table has the table's own border below it
   tbody:last-child tr:last-child, tfoot tr:last-child {
     th, td {
       border-bottom: none;
     }
   }
 
-  // the table's overflow is hidden to clip its cells to its rounded corners, which clips the caption too, cutting the edge off a letter that reaches past it, such as the T at the start of a caption. a little padding keeps the caption's letters clear of the edge
+  // keep the edges of the caption's letters from being cut off by the table's hidden overflow
   caption {
     padding: 0 3px;
   }
 
-  // adjust styling of button menus in tables
   menu:has(li > input, li > label, li > button, li > select, li > textarea, li > a) {
     width: max-content;
   }

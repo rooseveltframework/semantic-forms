@@ -1,24 +1,24 @@
-const { test, expect } = require('@playwright/test')
+const { test, expect, watchConsole, watchErrors } = require('./helpers.js')
 const path = require('path')
 const fs = require('fs')
 
 // drags a switch horizontally by the given number of pixels, starting from its center
-const dragSwitch = async (page, locator, distance) => {
-  // mouse coordinates are relative to the viewport, and the demo page is far taller than one
+const dragSwitch = async (page, locator, distance, button = 'left') => {
+  // the mouse can only reach what is on screen
   await locator.scrollIntoViewIfNeeded()
   const box = await locator.boundingBox()
   const y = box.y + box.height / 2
   const x = box.x + box.width / 2
   await page.mouse.move(x, y)
-  await page.mouse.down()
+  await page.mouse.down({ button })
   await page.mouse.move(x + distance, y, { steps: 5 })
-  await page.mouse.up()
+  await page.mouse.up({ button })
 }
 
-// measures the gap between the right edge of an input and where its label's text starts, which is negative when the label is printed over the top of the control
+// the gap between the right edge of a control and its label's text, which is negative when they overlap
 const labelGap = (page, selector) => page.evaluate(target => {
   const input = document.querySelector(target)
-  // an enhanced form adds its own label next to the input and hides the original one in the dt, so whichever label is actually being rendered is the one to measure
+  // the label that is shown, since an enhanced form hides the original one
   const label = [...input.closest('div').querySelectorAll('label')]
     .find(candidate => candidate.getBoundingClientRect().width > 0)
   const text = document.createRange()
@@ -26,9 +26,7 @@ const labelGap = (page, selector) => page.evaluate(target => {
   return Math.round(text.getBoundingClientRect().x - input.getBoundingClientRect().right)
 }, selector)
 
-// how far the label's text sits from the middle of its field
-//
-// the stylesheet centers the label's box on the field and then shifts it by the ink offset, which is how far this font's letters sit from the middle of their own box. adding that offset back therefore lands on the middle of the field exactly. reading the drawn pixels instead would be measuring the platform's font smoothing as much as the position
+// how far a label's box sits from the middle of its field, leaving out the ink offset the stylesheet shifts it by
 const labelCenterOffset = (page, selector) => page.locator(selector).evaluate(input => {
   const label = input.parentNode.querySelector('label')
   const field = input.getBoundingClientRect()
@@ -37,7 +35,7 @@ const labelCenterOffset = (page, selector) => page.locator(selector).evaluate(in
   return (box.top + box.bottom) / 2 + inkOffset - (field.top + field.bottom) / 2
 })
 
-// focuses a field and measures how many pixels thick its focus highlight renders at the left and right edges, by reading a one pixel tall slice across the middle of the control
+// how many pixels thick a focused field's highlight is at its left and right edges, read from a line of pixels across its middle
 const focusRingEdges = async (page, selector) => {
   const field = page.locator(selector)
   await field.scrollIntoViewIfNeeded()
@@ -57,8 +55,7 @@ const focusRingEdges = async (page, selector) => {
     const context = canvas.getContext('2d')
     context.drawImage(image, 0, 0)
     const pixels = context.getImageData(0, 0, image.width, 1).data
-    // the focus color is #8c8c8c in the light theme the tests run in: the lightest gray that still clears 3:1 against a white field
-    const isRing = i => [0, 1, 2].every(channel => Math.abs(pixels[i * 4 + channel] - 140) < 14)
+    const isRing = i => [0, 1, 2].every(channel => Math.abs(pixels[i * 4 + channel] - 128) < 14) // the highlight is #808080
 
     let index = 0
     let left = 0
@@ -74,8 +71,8 @@ const focusRingEdges = async (page, selector) => {
   }, slice.toString('base64'))
 }
 
-// the color a switch shows when it is on, which follows the operating system's accent color where the browser knows that keyword, so it cannot be written down here as a literal
-const switchOnColor = page => page.locator('#switch').evaluate(el => {
+// the color of a switch that is on, which can be the system's accent color
+const switchOnColor = (page, selector = '#switch') => page.locator(selector).evaluate(el => {
   const probe = document.createElement('span')
   probe.style.color = window.getComputedStyle(el).getPropertyValue('--semanticFormsSwitchOnColor')
   el.closest('form').append(probe)
@@ -84,7 +81,7 @@ const switchOnColor = page => page.locator('#switch').evaluate(el => {
   return color
 })
 
-// the demo shows the javascript enhanced widgets by default; this switches it over to the lowFlow copies, which is what a visitor without javascript sees
+// shows the lowFlow half of the demo, which is what a visitor without javascript sees
 const showLowFlowView = async page => {
   const toggle = page.locator('#low_flow_view')
   await toggle.scrollIntoViewIfNeeded()
@@ -92,19 +89,13 @@ const showLowFlowView = async page => {
   await expect(page.locator('#low_flow')).toBeVisible()
 }
 
-// appends markup to the page, which the mutation observer then enhances
+// adds markup to the page, which the library then enhances
 const addForm = (page, markup) => page.evaluate(html => document.body.insertAdjacentHTML('beforeend', html), markup)
 
-// collects console output of the given type from the moment it is called
-const watchConsole = (page, type) => {
-  const messages = []
-  page.on('console', message => {
-    if (message.type() === type) messages.push(message.text())
-  })
-  return messages
-}
+// whether the browser draws switches itself, and drags them
+const hasNativeSwitches = page => page.evaluate(() => 'switch' in window.HTMLInputElement.prototype)
 
-// records the input and change events an element emits, and returns a reader for them
+// records the input and change events of an element, and returns a function that reads them
 const trackToggleEvents = async (page, selector) => {
   await page.evaluate(target => {
     window.semanticFormsToggleEvents = []
@@ -119,21 +110,6 @@ const trackToggleEvents = async (page, selector) => {
 test.describe('semantic forms', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/fullDemo.html')
-
-    // uncomment this to reveal client-side console messages
-    // page.on('console', msg => console.log(msg.text()))
-  })
-
-  test.afterEach(async ({ page }) => {
-    // `npm run coverage` builds the library with istanbul counters, so their presence in the page is what says whether there is coverage to collect from this run
-    const coverage = await page.evaluate(() => window.__coverage__)
-    if (coverage) {
-      const outputDir = path.join(process.cwd(), '.nyc_output')
-      fs.mkdirSync(outputDir, { recursive: true })
-      fs.writeFileSync(path.join(outputDir, `coverage-${test.info().testId}.json`), JSON.stringify(coverage))
-    }
-
-    await page.close()
   })
 
   test('should progressively enhance semantic forms', async ({ page }) => {
@@ -144,7 +120,7 @@ test.describe('semantic forms', () => {
   })
 
   test.describe('content-visibility', () => {
-    // a form under an off screen element styled content-visibility: auto is one the browser is skipping rendering for. measuring its font's ink offset reads its computed style, which would make the browser render it on the spot and throw away what content-visibility saved, so it is measured once it comes near the screen instead
+    // the browser skips rendering an off screen element with content-visibility: auto, and measuring a form's font in it would make it render
     test('should wait to measure a form the browser is skipping rendering for until it is about to be seen', async ({ page }) => {
       await page.evaluate(() => {
         const section = document.createElement('section')
@@ -161,6 +137,19 @@ test.describe('semantic forms', () => {
 
       await form.scrollIntoViewIfNeeded()
       await expect.poll(inkOffset).toMatch(/^-?[\d.]+px$/)
+    })
+
+    test('should not shift the text of a form when the browser hides what a canvas draws', async ({ page }) => {
+      await page.addInitScript(() => {
+        const read = window.CanvasRenderingContext2D.prototype.getImageData
+        window.CanvasRenderingContext2D.prototype.getImageData = function (...args) {
+          const image = read.apply(this, args)
+          image.data.fill(0)
+          return image
+        }
+      })
+      await page.goto('/fullDemo.html')
+      await expect.poll(() => page.locator('form.semanticForms').first().evaluate(form => form.style.getPropertyValue('--semanticFormsTextInkOffset'))).toBe('0px')
     })
 
     test('should measure a form on screen once the page has been laid out', async ({ page }) => {
@@ -187,9 +176,9 @@ test.describe('semantic forms', () => {
       // focusing the element should float the label above the input
       await expect(page.locator('dd label[for="name"]')).toHaveCSS('transform', 'none')
       await page.locator('[name="name"]').focus()
-      // the label floats with "translateY(-150%) scale(0.7)", which playwright reads back as a matrix. the translation is a percentage of the label's own height and so differs per field and per font, but the scale is always 0.7 and the shift is always upward
+      // the label's transform is translateY(-150%) scale(0.7), which is read back as a matrix. the distance depends on the font
       const floatMatrix = async () => ((await page.locator('dd label[for="name"]').evaluate(el => window.getComputedStyle(el).transform)).match(/-?[\d.]+/g) || []).map(Number)
-      // the label transitions into place, so the settled value is the one worth asserting on
+      // the label moves there gradually
       await expect.poll(async () => (await floatMatrix())[0]).toBeCloseTo(0.7, 2)
       const [, , , scaleY, , translateY] = await floatMatrix()
       expect(scaleY).toBeCloseTo(0.7, 2)
@@ -198,7 +187,6 @@ test.describe('semantic forms', () => {
       await expect(page.locator('dd label[for="name"]')).toHaveCSS('transform', 'none')
     })
 
-    // these were each positioned with a hardcoded offset that only centered the one font size it was written for, leaving them off by a fraction of a pixel that rounds to a visible one on a display that is not high density
     test('should center the resting float label on its field', async ({ page }) => {
       expect(Math.abs(await labelCenterOffset(page, '#name'))).toBeLessThan(0.1)
     })
@@ -214,7 +202,7 @@ test.describe('semantic forms', () => {
       expect(Math.abs(offset)).toBeLessThan(0.1)
     })
 
-    // the hint's box is deliberately off center by the ink offset, which is how far this font's letters sit from the middle of their own box, so that the shortcut itself reads centered
+    // the hint's box is off center by the ink offset, so that its text looks centered
     test('should center the keyboard shortcut hint on its field', async ({ page }) => {
       const offset = await page.locator('span.focus-key').first().evaluate(hint => {
         const field = hint.closest('dd').querySelector('input, select, textarea').getBoundingClientRect()
@@ -308,15 +296,7 @@ test.describe('semantic forms', () => {
       await expect(page.locator('[name="name"]')).toHaveValue('')
 
       // undo
-      if (process.platform === 'darwin') {
-        await page.keyboard.down('Meta')
-        await page.keyboard.press('z')
-        await page.keyboard.up('Meta')
-      } else {
-        await page.keyboard.down('Control')
-        await page.keyboard.press('z')
-        await page.keyboard.up('Control')
-      }
+      await page.keyboard.press('ControlOrMeta+z')
       await expect(page.locator('[name="name"]')).toHaveValue('Some text')
     })
 
@@ -330,15 +310,7 @@ test.describe('semantic forms', () => {
       await expect(page.locator('#name')).toHaveValue('')
 
       // undo
-      if (process.platform === 'darwin') {
-        await page.keyboard.down('Meta')
-        await page.keyboard.press('z')
-        await page.keyboard.up('Meta')
-      } else {
-        await page.keyboard.down('Control')
-        await page.keyboard.press('z')
-        await page.keyboard.up('Control')
-      }
+      await page.keyboard.press('ControlOrMeta+z')
       await expect(page.locator('#name')).toHaveValue('Some text')
 
       // append some extra text to the text field using type
@@ -346,30 +318,42 @@ test.describe('semantic forms', () => {
       await expect(page.locator('#name')).toHaveValue('Some text appended text')
 
       // undo
-      if (process.platform === 'darwin') {
-        await page.keyboard.down('Meta')
-        await page.keyboard.press('z')
-        await page.keyboard.up('Meta')
-      } else {
-        await page.keyboard.down('Control')
-        await page.keyboard.press('z')
-        await page.keyboard.up('Control')
-      }
+      await page.keyboard.press('ControlOrMeta+z')
       await expect(page.locator('#name')).toHaveValue('Some text')
 
       // redo
-      if (process.platform === 'darwin') {
-        await page.keyboard.down('Meta')
-        await page.keyboard.down('Shift')
-        await page.keyboard.press('z')
-        await page.keyboard.up('Shift')
-        await page.keyboard.up('Meta')
-      } else {
-        await page.keyboard.down('Control')
-        await page.keyboard.press('y')
-        await page.keyboard.up('Control')
-      }
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+z' : 'Control+y')
       await expect(page.locator('#name')).toHaveValue('Some text appended text')
+    })
+
+    test('should undo and redo clearing a field with caps lock on, and redo it with shift', async ({ page }) => {
+      const field = page.locator('#name')
+      await field.fill('Some text')
+      await page.click('#name ~ button.clear')
+
+      const press = shiftKey => field.evaluate((input, shiftKey) => input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Z', ctrlKey: true, shiftKey, bubbles: true, cancelable: true })), shiftKey)
+      await press(false)
+      await expect(field).toHaveValue('Some text')
+      await press(true)
+      await expect(field).toHaveValue('')
+    })
+
+    test('should not undo clearing a field from another one that is not in a form', async ({ page }) => {
+      await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<input id="plain">'))
+      await page.locator('#name').fill('Some text')
+      await page.click('#name ~ button.clear')
+      await page.locator('#plain').focus()
+      await page.keyboard.press('ControlOrMeta+z')
+      await expect(page.locator('#name')).toHaveValue('')
+    })
+
+    test('should not throw when undoing after clearing a file field', async ({ page }) => {
+      const errors = watchErrors(page)
+      await page.locator('#file').setInputFiles({ name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('a note') })
+      await page.locator('#semanticFormsClearButton_file').click()
+      await page.keyboard.press('ControlOrMeta+z')
+      await expect(page.locator('#file')).toHaveValue('')
+      expect(errors).toEqual([])
     })
 
     test('should display a "show password" button on password inputs', async ({ page }) => {
@@ -395,6 +379,34 @@ test.describe('semantic forms', () => {
       await expect(inputContainer.locator('button.show')).toHaveAttribute('title', 'Show password')
     })
 
+    test('should let the keyboard reach the "show password" button and stay on it', async ({ page }) => {
+      const field = page.locator('#password')
+      const button = page.locator('#semanticFormsShowButton_password')
+      await field.fill('password1')
+      await page.keyboard.press('Tab')
+      await expect(button).toBeFocused()
+      expect(await button.evaluate(element => window.getComputedStyle(element).outlineStyle)).not.toBe('none')
+
+      await page.keyboard.press('Space')
+      await expect(field).toHaveAttribute('type', 'text')
+      await expect(button).toBeFocused()
+
+      // the clear button is skipped
+      await page.keyboard.press('Tab')
+      await expect(page.locator('#dontshow-password')).toBeFocused()
+
+      // a click goes back to the field
+      await button.click()
+      await expect(field).toHaveAttribute('type', 'password')
+      await expect(field).toBeFocused()
+    })
+
+    test('should not add a clear button to a color field, or leave space for one', async ({ page }) => {
+      await expect(page.locator('#color')).toContainClass('semanticform')
+      await expect(page.locator('#color ~ button')).toHaveCount(0)
+      await expect(page.locator('#color')).toHaveCSS('padding-right', '10px')
+    })
+
     test('should not display a "show password" button when [data-no-reveal] is present', async ({ page }) => {
       await expect(page.locator('#high_flow').locator('div').nth(4).locator('input')).toHaveAttribute('type', 'password')
       await expect(page.locator('#high_flow').locator('div').nth(4).locator('input')).toHaveAttribute('data-no-reveal')
@@ -402,12 +414,11 @@ test.describe('semantic forms', () => {
     })
 
     test('should allow buttons to be placed next to inputs and selects', async ({ page }) => {
-      // located by the fields themselves rather than by position, so that rearranging the demo page does not silently point these at something else
       let container = page.locator('#high_flow div:has(> dd > #input-button-2)')
       await expect(container.locator('input[type="text"]')).toBeVisible()
       await expect(container.locator('input[type="submit"]')).toBeVisible()
       await expect(container.locator('dd')).toHaveCSS('display', 'grid')
-      // the columns are declared as "2fr 1fr" but resolve to pixels, so the ratio between them is what can be checked
+      // the columns are 2fr 1fr, which is read back in pixels
       const columns = await container.locator('dd').evaluate(el => window.getComputedStyle(el).gridTemplateColumns.split(' ').map(parseFloat))
       expect(columns).toHaveLength(2)
       expect(columns[0] / columns[1]).toBeCloseTo(2, 1)
@@ -459,6 +470,31 @@ test.describe('semantic forms', () => {
       await expect(page.locator('#textarea-max-rows')).toHaveAttribute('rows', '3')
     })
 
+    test('should size a textarea to its text whatever its line height, padding, border and box sizing', async ({ page }) => {
+      const styles = ['line-height: normal', 'box-sizing: content-box', 'padding-block: 40px', 'border-width: 12px']
+      await addForm(page, `
+        <form class="semanticForms" id="sized-form"><dl>
+          ${styles.map((style, i) => `<div><dt><label for="sized-${i}">Sized</label></dt><dd><textarea id="sized-${i}" name="sized-${i}" style="${style}">${'one\n'.repeat(7)}eight</textarea></dd></div>`).join('')}
+        </dl></form>`)
+      for (const [i, style] of styles.entries()) await expect(page.locator(`#sized-${i}`), style).toHaveAttribute('rows', '8')
+    })
+
+    test('should not scroll the page while typing in a tall textarea', async ({ page }) => {
+      await addForm(page, `<form class="semanticForms"><dl><div><dt><label for="tall">Tall</label></dt><dd><textarea id="tall" name="tall">${'line\n'.repeat(80)}end</textarea></dd></div></dl></form>`)
+      const area = page.locator('#tall')
+      await expect(area).toHaveAttribute('rows', '81')
+      await area.focus()
+      const scrollY = () => page.evaluate(() => window.scrollY)
+      await area.evaluate(input => {
+        input.setSelectionRange(input.value.length, input.value.length)
+        window.scrollTo(0, document.documentElement.scrollHeight)
+      })
+      const before = await scrollY()
+      await page.keyboard.type('x')
+      await expect(area).toHaveValue(/endx$/)
+      expect(await scrollY()).toBe(before)
+    })
+
     test('should enhance inputs with the [data-max-content] attribute', async ({ page }) => {
       await expect(page.locator('#max-content-input')).toHaveCSS('field-sizing', 'content')
       await expect(page.locator('#max-content-input')).toHaveCSS('max-width', 'max-content')
@@ -470,6 +506,18 @@ test.describe('semantic forms', () => {
       const longerWidth = await page.evaluate(() => parseInt(window.getComputedStyle(document.querySelector('#max-content-input')).width))
 
       expect(initialWidth).toBeLessThan(longerWidth)
+    })
+
+    test('should size a [data-max-content] field to its text in a browser without field-sizing', async ({ page }) => {
+      await page.addInitScript(() => {
+        const supports = window.CSS.supports.bind(window.CSS)
+        window.CSS.supports = (...args) => args[0] === 'field-sizing' ? false : supports(...args)
+      })
+      await page.goto('/fullDemo.html')
+      const width = () => page.locator('#max-content-input').evaluate(input => parseInt(input.style.width))
+      const initialWidth = await width()
+      await page.locator('#max-content-input').fill('This is some text that is longer than the previous text.')
+      expect(await width()).toBeGreaterThan(initialWidth)
     })
 
     test('should enhance selects with the [data-max-content] attribute', async ({ page }) => {
@@ -539,6 +587,16 @@ test.describe('semantic forms', () => {
       await expect(page.locator('#password')).toHaveCSS('border', '1px solid rgb(255, 0, 0)')
     })
 
+    test('should not throw when enter is pressed in an auto-growing field outside a form', async ({ page }) => {
+      const errors = watchErrors(page)
+      await addForm(page, '<table class="semanticForms"><tr><td class="customLayout"><input type="text" id="grow-cell" name="grow-cell" data-auto-grow></td></tr></table>')
+      const field = page.locator('textarea#grow-cell')
+      await field.fill('text')
+      await field.press('Enter')
+      await expect(field).toHaveValue('text')
+      expect(errors).toEqual([])
+    })
+
     test('should enhance inputs with .align- classes', async ({ page }) => {
       // inputs
       await expect(page.locator('div:has(.align-start)').nth(0)).toHaveCSS('justify-content', 'start')
@@ -602,7 +660,7 @@ test.describe('semantic forms', () => {
     })
 
     test('should show the focus highlight at full thickness on a field flush with the form edge', async ({ page }) => {
-      // forms clip their horizontal overflow, so a highlight drawn outside the box loses its outer edge on a field sitting flush against that edge while looking right elsewhere
+      // forms clip their horizontal overflow, which would cut off a highlight drawn outside the field
       await addForm(page, `
         <form class="semanticForms" id="flush-field-form">
           <dl>
@@ -619,7 +677,7 @@ test.describe('semantic forms', () => {
       })
       expect(clearance).toBe(0)
 
-      // the same thickness on both sides, and the same as a field that is not against the edge
+      // and the same thickness as a field that is not against the edge
       expect(await focusRingEdges(page, '#flush-field')).toEqual({ left: 2, right: 2 })
       expect(await focusRingEdges(page, '#textarea')).toEqual({ left: 2, right: 2 })
     })
@@ -652,7 +710,7 @@ test.describe('semantic forms', () => {
       await expect(tabs(page)).toHaveText(['Account', 'Profile', 'Preferences'])
       await expect(panels(page)).toHaveCount(3)
 
-      // the tab names the panel now, so the legend would otherwise be announced twice
+      // the tab shows the legend's text
       await expect(page.locator('#tab_group legend').first()).toBeHidden()
     })
 
@@ -682,7 +740,7 @@ test.describe('semantic forms', () => {
     })
 
     test('should keep only the selected tab in the tab order', async ({ page }) => {
-      // the arrow keys reach the rest, which is how a tablist is expected to behave
+      // the arrow keys reach the others
       await expect(tabs(page).nth(0)).toHaveAttribute('tabindex', '0')
       await expect(tabs(page).nth(1)).toHaveAttribute('tabindex', '-1')
 
@@ -742,7 +800,7 @@ test.describe('semantic forms', () => {
     })
 
     test('should keep a vertical strip the same width whichever tab is hovered or selected', async ({ page }) => {
-      await page.addStyleTag({ content: '[role=tab] { transition: none !important; }' }) // (so each width is read once the tab has finished moving)
+      await page.addStyleTag({ content: '[role=tab] { transition: none !important; }' }) // so that each width is read once the tab has finished moving
       const strip = page.locator('#vertical_tab_group [role=tablist]')
       const tabs = page.locator('#vertical_tab_group [role=tab]')
       const width = async () => (await strip.boundingBox()).width
@@ -813,11 +871,11 @@ test.describe('semantic forms', () => {
       await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true')
       await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'false')
 
-      // and it is the marked panel that is on screen, not merely the tab that looks active
+      // and its panel is the one on screen
       await expect(page.locator('#preselected-tab-form [role=tabpanel]').nth(1)).toBeVisible()
       await expect(page.locator('#preselected-tab-form [role=tabpanel]').nth(0)).toBeHidden()
 
-      // the selected tab is the one in the tab order, the same as when the first tab opens
+      // the selected tab is the one in the tab order
       await expect(tabs.nth(1)).toHaveAttribute('tabindex', '0')
       await expect(tabs.nth(0)).toHaveAttribute('tabindex', '-1')
     })
@@ -915,8 +973,46 @@ test.describe('semantic forms', () => {
 
       await expect(page.locator('#unnamed-tab-form [role=tab]')).toHaveText(['Tab 1', 'Tab 2'])
 
-      // an id the author chose is the one the tab points at
+      // the tab points at the id the author chose
       await expect(page.locator('#unnamed-tab-form [role=tab]').nth(1)).toHaveAttribute('aria-controls', 'given-id-two')
+    })
+
+    test('should leave the legend of a fieldset nested inside a tab alone', async ({ page }) => {
+      await addForm(page, `
+        <form class="semanticForms" id="nested-legend-form"><div class="tabs">
+          <fieldset><fieldset><legend>Nested</legend></fieldset></fieldset>
+          <fieldset><legend>Second</legend></fieldset>
+        </div></form>`)
+      await expect(page.locator('#nested-legend-form [role=tab]')).toHaveText(['Tab 1', 'Second'])
+      await expect(page.locator('#nested-legend-form legend').first()).toBeVisible()
+    })
+
+    test('should open the tab holding the first invalid field when the form is submitted', async ({ page }) => {
+      await addForm(page, `
+        <form class="semanticForms" id="invalid-tab-form">
+          <div class="tabs">
+            <fieldset><legend>First</legend></fieldset>
+            <fieldset><legend>Second</legend><dl><div><dt><label for="invalid-tab-field">Name</label></dt><dd><input type="text" id="invalid-tab-field" name="invalid-tab-field" required></dd></div></dl></fieldset>
+          </div>
+          <button type="submit">Send</button>
+        </form>`)
+      await expect(page.locator('#invalid-tab-field')).toBeHidden()
+      await page.locator('#invalid-tab-form button[type=submit]').click()
+      await expect(page.locator('#invalid-tab-field')).toBeVisible()
+      await expect(page.locator('#invalid-tab-field')).toBeFocused()
+    })
+
+    test('should open the tab holding an invalid field when enter is pressed in a [data-auto-grow] field', async ({ page }) => {
+      await addForm(page, `
+        <form class="semanticForms" id="grow-tab-form">
+          <div class="tabs">
+            <fieldset><legend>First</legend><dl><div><dt><label for="grow-tab-grow">Notes</label></dt><dd><input type="text" id="grow-tab-grow" name="grow-tab-grow" data-auto-grow></dd></div></dl></fieldset>
+            <fieldset><legend>Second</legend><dl><div><dt><label for="grow-tab-field">Name</label></dt><dd><input type="text" id="grow-tab-field" name="grow-tab-field" required></dd></div></dl></fieldset>
+          </div>
+        </form>`)
+      await page.locator('#grow-tab-grow').press('Enter')
+      await expect(page.locator('#grow-tab-field')).toBeVisible()
+      await expect(page.locator('#grow-tab-field')).toBeFocused()
     })
 
     test('should ignore keys it does not handle', async ({ page }) => {
@@ -971,7 +1067,7 @@ test.describe('semantic forms', () => {
     test('should leave the fieldsets stacked and readable', async ({ page }) => {
       await page.goto('/fullDemo.html')
 
-      // nothing builds the tabs, so every group of fields stays on the page with its legend. only the group's own children are panels, the same set the enhancement would have built tabs from, so a fieldset nested inside one is not counted
+      // each fieldset directly in the group stays on the page with its legend
       await expect(page.locator('#low-flow-tab_group [role=tab]')).toHaveCount(0)
       await expect(page.locator('#low-flow-tab_group > fieldset')).toHaveCount(3)
       for (let index = 0; index < 3; index++) {
@@ -982,14 +1078,14 @@ test.describe('semantic forms', () => {
   })
 
   test.describe('column placement', () => {
-    // reports where a field's wrapper sits in the grid, and how wide it is in whole columns
+    // where a field's wrapper sits in the grid, and how many columns wide it is
     const placement = (page, selector) => page.evaluate(target => {
       const wrapper = document.querySelector(target).closest('div')
       const style = window.getComputedStyle(wrapper)
       const tracks = window.getComputedStyle(wrapper.closest('dl')).gridTemplateColumns.split(' ').map(parseFloat)
       const gap = parseFloat(window.getComputedStyle(wrapper.closest('dl')).columnGap) || 0
       const width = wrapper.getBoundingClientRect().width
-      // work out how many tracks the measured width covers
+      // how many tracks the measured width covers
       let columns = 0
       let covered = -gap
       while (covered < width - 1 && columns < tracks.length) covered += tracks[columns++] + gap
@@ -997,7 +1093,7 @@ test.describe('semantic forms', () => {
     }, selector)
 
     test.beforeEach(async ({ page }) => {
-      // wide enough for the three column grid the demo section asks for
+      // wide enough for three columns
       await page.setViewportSize({ width: 1150, height: 900 })
       await page.goto('/fullDemo.html')
     })
@@ -1008,7 +1104,6 @@ test.describe('semantic forms', () => {
     })
 
     test('should combine col- with colspan-', async ({ page }) => {
-      // the span belongs on the end so that naming a start column does not cancel it
       expect(await placement(page, '#col-2-colspan-2')).toMatchObject({ start: '2', end: 'span 2', columns: 2 })
     })
 
@@ -1017,13 +1112,13 @@ test.describe('semantic forms', () => {
     })
 
     test('should stop positioning a field into a column that no longer exists', async ({ page }) => {
-      // the grid drops to two columns here, so there is no third one to place anything in
+      // there are two columns at this width
       await page.setViewportSize({ width: 640, height: 900 })
       await page.goto('/fullDemo.html')
 
       expect(await placement(page, '#col-3')).toMatchObject({ start: 'auto' })
 
-      // and nothing is pushed outside the form by the classes that do still apply
+      // and nothing is pushed outside the form
       const overflows = await page.evaluate(() => {
         const list = document.querySelector('#col_classes dl')
         return list.scrollWidth > Math.ceil(list.getBoundingClientRect().width)
@@ -1084,14 +1179,13 @@ test.describe('semantic forms', () => {
       await expect(page.locator('#low_flow')).toBeVisible()
       await expect(page.locator('#high_flow')).toBeHidden()
 
-      // the toggle needs javascript to do anything, so it is not offered
+      // the toggle needs javascript
       await expect(page.locator('#flow_toggle')).toBeHidden()
 
-      // the browser renders the noscript contents only when scripting is off
       await expect(page.locator('noscript p')).toBeVisible()
       await expect(page.locator('noscript p')).toContainText('JavaScript is disabled')
 
-      // and the contents links already address the set that is on screen
+      // and the contents links point at the set that is shown
       await expect(page.locator('[data-section]').first()).toHaveAttribute('href', '#low-flow-cat_inputs')
     })
   })
@@ -1101,7 +1195,7 @@ test.describe('semantic forms', () => {
       await expect(page.locator('#readonly-field')).toHaveAttribute('readonly', '')
       await expect(page.locator('#semanticFormsClearButton_readonly-field')).toHaveCount(0)
 
-      // the value it was given in the markup is still there
+      // and it keeps its value
       await expect(page.locator('#readonly-field')).toHaveValue('This field is readonly')
     })
 
@@ -1126,17 +1220,32 @@ test.describe('semantic forms', () => {
     })
 
     test('should still give an editable field a clear button', async ({ page }) => {
-      // the guard must not take the button away from ordinary fields
       await expect(page.locator('#semanticFormsClearButton_name')).toBeAttached()
     })
 
     test('should hide the clear button of a field that is made readonly later', async ({ page }) => {
-      // the enhancement has already run by then, so this one is up to the stylesheet
+      // the stylesheet hides this one
       const button = page.locator('#semanticFormsClearButton_prefilled')
       await expect(button).toHaveCSS('display', 'flex')
 
       await page.evaluate(() => { document.querySelector('#prefilled').readOnly = true })
       await expect(button).toHaveCSS('display', 'none')
+    })
+
+    test('should hide the buttons of a password field that is disabled later', async ({ page }) => {
+      await page.locator('#password').fill('secret')
+      const buttons = page.locator('#password ~ button')
+      await expect(buttons).toHaveCount(2)
+      for (const button of await buttons.all()) await expect(button).toBeVisible()
+
+      await page.evaluate(() => { document.querySelector('#password').disabled = true })
+      for (const button of await buttons.all()) await expect(button).toBeHidden()
+    })
+
+    test('should keep an app\'s own button beside a disabled textarea', async ({ page }) => {
+      await addForm(page, '<form class="semanticForms"><dl><div><dt><label for="locked">Locked</label></dt><dd><textarea id="locked" name="locked" disabled></textarea><button type="button" id="unlock">Unlock</button></dd></div></dl></form>')
+      await expect(page.locator('#locked')).toContainClass('semanticform')
+      await expect(page.locator('#unlock')).toBeVisible()
     })
 
     test('should undo and redo clearing a textarea, telling listeners each time', async ({ page }) => {
@@ -1156,10 +1265,9 @@ test.describe('semantic forms', () => {
     })
 
     test('should not throw when undoing on a field that has no clear button', async ({ page }) => {
-      const errors = []
-      page.on('pageerror', error => errors.push(error.message))
+      const errors = watchErrors(page)
 
-      // a range input never gets a clear button, and neither does a readonly field now
+      // neither a range nor a readonly field has a clear button
       for (const selector of ['#range', '#readonly-field']) {
         await page.locator(selector).scrollIntoViewIfNeeded()
         await page.locator(selector).focus()
@@ -1171,7 +1279,7 @@ test.describe('semantic forms', () => {
   })
 
   test.describe('input column sizing', () => {
-    // applies any variable overrides, then reports the grid track widths and the field width
+    // sets any variables given, then returns the grid's track widths and the field's width
     const measure = (page, overrides = {}) => page.evaluate(variables => {
       const form = document.querySelector('#high_flow')
       for (const [name, value] of Object.entries(variables)) form.style.setProperty(name, value)
@@ -1183,7 +1291,7 @@ test.describe('semantic forms', () => {
     }, overrides)
 
     test.beforeEach(async ({ page }) => {
-      // narrow enough that the columns have room to grow past the widths being tested
+      // leaves the columns room to grow past the widths being tested
       await page.setViewportSize({ width: 800, height: 900 })
       await page.goto('/fullDemo.html')
     })
@@ -1192,7 +1300,7 @@ test.describe('semantic forms', () => {
       const { columns, field } = await measure(page)
       expect(columns.every(width => width > 365)).toBe(true)
 
-      // the field is still held to the input max width inside its wider column
+      // the field keeps to its own max width inside the wider column
       expect(field).toBe(365)
     })
 
@@ -1205,7 +1313,7 @@ test.describe('semantic forms', () => {
     test('should cap the field independently of its column', async ({ page }) => {
       const { columns, field } = await measure(page, { '--semanticFormsInputMaxWidth': '280px' })
 
-      // the columns are untouched; only the field sitting inside them is narrower
+      // only the field is narrower
       expect(columns.every(width => width > 365)).toBe(true)
       expect(field).toBe(280)
     })
@@ -1215,22 +1323,20 @@ test.describe('semantic forms', () => {
     test('should draw a checkbox with the [switch] attribute as a switch', async ({ page }) => {
       const switchInput = page.locator('#switch')
 
-      // the native checkbox rendering is replaced by the track and thumb
+      // the track and thumb replace the native checkbox
       await expect(switchInput).toHaveCSS('appearance', 'none')
       await expect(switchInput).toHaveCSS('width', '34px')
       await expect(switchInput).toHaveCSS('height', '18px')
       await expect(switchInput).toHaveCSS('border-top-left-radius', '999px')
 
-      // the thumb sits at the near end of the track while the switch is off
+      // the thumb sits at the start of the track while the switch is off
       await expect(switchInput).toHaveCSS('background-position', '0px 50%')
       await expect(switchInput).toHaveCSS('background-color', 'rgb(192, 192, 192)')
     })
 
     test('should report the switch role when the browser has no native support', async ({ page }) => {
-      const nativeSupport = await page.evaluate(() => 'switch' in window.HTMLInputElement.prototype)
-
-      // a browser that implements the attribute reports the role on its own, so it is not set
-      if (nativeSupport) await expect(page.locator('#switch')).not.toHaveAttribute('role')
+      // a browser that supports switches reports the role itself
+      if (await hasNativeSwitches(page)) await expect(page.locator('#switch')).not.toHaveAttribute('role')
       else await expect(page.locator('#switch')).toHaveAttribute('role', 'switch')
     })
 
@@ -1280,9 +1386,38 @@ test.describe('semantic forms', () => {
       const switchInput = page.locator('#switch')
       await expect(switchInput).not.toBeChecked()
 
-      // below the threshold that starts a drag, so the click still gets through
+      // too short a distance to be a drag
       await dragSwitch(page, switchInput, 3)
       await expect(switchInput).toBeChecked()
+    })
+
+    test('should not drag a switch in a disabled fieldset, or with the right mouse button', async ({ page }) => {
+      await addForm(page, '<form class="semanticForms"><fieldset disabled><dl><div><dt><label for="locked-switch">Locked</label></dt><dd><input type="checkbox" switch id="locked-switch" name="locked-switch"></dd></div></dl></fieldset></form>')
+      await dragSwitch(page, page.locator('#locked-switch'), 24)
+      await expect(page.locator('#locked-switch')).not.toBeChecked()
+
+      await dragSwitch(page, page.locator('#switch'), 24, 'right')
+      await expect(page.locator('#switch')).not.toBeChecked()
+    })
+
+    test('should still switch on a click after it is dragged by touch', async ({ page }) => {
+      test.skip(await hasNativeSwitches(page))
+      const switchInput = page.locator('#switch')
+
+      // a touch drag does not end with a click, as a mouse drag does
+      await switchInput.evaluate(input => {
+        input.setPointerCapture = () => {} // there is no real pointer to capture
+        for (const [type, clientX] of [['pointerdown', 0], ['pointermove', 24], ['pointerup', 24]]) input.dispatchEvent(new window.PointerEvent(type, { clientX }))
+      })
+      await expect(switchInput).toBeChecked()
+      await switchInput.click()
+      await expect(switchInput).not.toBeChecked()
+    })
+
+    test('should give a switch outside a dl its role', async ({ page }) => {
+      test.skip(await hasNativeSwitches(page))
+      await addForm(page, '<form class="semanticForms"><label for="loose-switch">Loose</label><input type="checkbox" switch id="loose-switch" name="loose-switch"></form>')
+      await expect(page.locator('#loose-switch')).toHaveAttribute('role', 'switch')
     })
 
     test('should style a switch in a lowFlow form, which runs no javascript', async ({ page }) => {
@@ -1291,25 +1426,25 @@ test.describe('semantic forms', () => {
       await expect(switchInput).toHaveCSS('width', '34px')
       await expect(switchInput).toHaveCSS('background-position', '0px 50%')
 
-      // without javascript there is nothing to supply the role, so it stays an ordinary checkbox
+      // the role is only added by javascript
       await expect(switchInput).not.toHaveAttribute('role')
     })
 
     test('should keep labels clear of the switch, which is wider than a checkbox', async ({ page }) => {
-      // the label offsets are written for an 18px checkbox, and a switch is 34px wide, so both layouts need their own allowance for it or the text is printed over the control
+      // a checkbox is 18px wide and a switch is 34px
       expect(await labelGap(page, '#switch')).toBeGreaterThan(0)
 
-      // the two layouts are never on screen together, so the lowFlow one is measured after the demo has been switched over to it
+      // only one of the two layouts is on screen at a time
       await showLowFlowView(page)
       expect(await labelGap(page, '#low-flow-switch')).toBeGreaterThan(0)
 
-      // and the allowance should leave the same gap an ordinary checkbox gets
+      // and the gap is the same as beside a checkbox
       expect(await labelGap(page, '#low-flow-switch')).toBe(await labelGap(page, '#low-flow-checkbox'))
     })
   })
 
   test.describe('controls outside the grid layout', () => {
-    // a settings style form: fieldsets and rows of the app's own markup, with no <dl>, so none of the grid, float label or clear button enhancements apply
+    // a settings form with the app's own rows in place of a <dl>
     const controlsOnlyForm = `
       <form class="semanticForms appForm" id="controls-only-form">
         <fieldset>
@@ -1323,7 +1458,7 @@ test.describe('semantic forms', () => {
         </fieldset>
       </form>`
 
-    // an app's own stylesheet, put ahead of the library's so that it can only win by its selectors and not by coming later
+    // adds an app's stylesheet ahead of the library's, so that only its selectors can make it win
     const addAppStyles = (page, css) => page.evaluate(text => {
       const style = document.createElement('style')
       style.textContent = text
@@ -1334,7 +1469,7 @@ test.describe('semantic forms', () => {
 
     test('should not keep room for a clear or show password button on a field outside a dl, which never gets one', async ({ page }) => {
       await addForm(page, controlsOnlyForm)
-      // the enhancement leaves it alone
+      // the field is left alone
       expect(await page.locator('#co-text').getAttribute('class')).toBeNull()
 
       for (const selector of ['#co-text', '#co-password', '#co-textarea', '#co-number']) {
@@ -1383,7 +1518,7 @@ test.describe('semantic forms', () => {
       await addAppStyles(page, 'form.semanticForms { --semanticFormsSwitchOnColor: rgb(255, 0, 0) }')
       await addForm(page, controlsOnlyForm)
 
-      // the dark values are in force, and the override still wins over them
+      // the other dark values still apply
       expect(await formBgColor(page)).toBe('#555')
       expect(await switchColor(page)).toBe('rgb(255, 0, 0)')
     })
@@ -1406,8 +1541,8 @@ test.describe('semantic forms', () => {
       expect(await pageBg('#controls-only-form')).toBe('#fff')
       expect(await pageBg('#dark-page-bg-form')).toBe('#000')
 
-      // the page has one too, which goes by the class on the body, or else by the one on the html element, or else by the system
-      await page.locator('#mode button').click() // has the page stop following the system, which would change its classes during the test
+      // the page has one too, which goes by the class on the body, then the one on the html element, then the system
+      await page.locator('#mode button').click() // the page stops following the system once this is clicked
       for (const system of ['light', 'dark']) {
         await page.emulateMedia({ colorScheme: system })
         for (const [html, body, mode] of [['', '', system], ['light', '', 'light'], ['dark', '', 'dark'], ['', 'light', 'light'], ['', 'dark', 'dark'], ['dark', 'light', 'light'], ['light', 'dark', 'dark']]) {
@@ -1425,7 +1560,7 @@ test.describe('semantic forms', () => {
     })
 
     test('should pick a form\'s mode by the closest light or dark class, or by the system when there is none', async ({ page }) => {
-      // the text color each form, table and button outside a form ends up with, which is black in light mode and white in dark mode
+      // the mode of each form, table and button outside a form, told by its text color
       const modes = () => page.locator('[data-mode]').evaluateAll(elements => elements.map(element => window.getComputedStyle(element).getPropertyValue('--semanticFormsTextColor').trim() === '#fff' ? 'dark' : 'light'))
 
       await addForm(page, `
@@ -1443,7 +1578,7 @@ test.describe('semantic forms', () => {
           <div class="dark"><table class="semanticForms" data-mode></table></div>
         </section>`)
       const sections = ['dark', 'dark', 'light', 'light', 'light', 'light', 'dark', 'dark']
-      await page.locator('#mode button').click() // has the page stop following the system, which would change its classes during the test
+      await page.locator('#mode button').click() // the page stops following the system once this is clicked
 
       for (const system of ['light', 'dark']) {
         await page.emulateMedia({ colorScheme: system })
@@ -1455,14 +1590,14 @@ test.describe('semantic forms', () => {
           await setPageClass(page, '', mode)
           expect(await modes()).toEqual([mode, mode, mode, ...sections])
           await setPageClass(page, mode === 'light' ? 'dark' : 'light', mode)
-          expect((await modes()).slice(0, 3)).toEqual([mode, mode, mode]) // the sections make more classes inside each other than are covered
+          expect((await modes()).slice(0, 3)).toEqual([mode, mode, mode]) // the library only covers so many classes inside each other, and the sections go past that
         }
       }
     })
 
     test('should print in light mode', async ({ page }) => {
       await addForm(page, '<div class="dark"><form class="semanticForms" id="printed-form"><fieldset><legend>Printed</legend></fieldset></form></div>')
-      await page.locator('#mode button').click() // has the page stop following the system, which would change its classes during the test
+      await page.locator('#mode button').click() // the page stops following the system once this is clicked
       const read = () => page.locator('#printed-form').evaluate(form => [window.getComputedStyle(form.querySelector('legend')).color, window.getComputedStyle(form).colorScheme])
       for (const [className, colorScheme] of [['dark', 'light'], ['', 'dark']]) { // dark because of the class, then because of the system
         await page.locator('#printed-form').evaluate((form, className) => {
@@ -1490,7 +1625,7 @@ test.describe('semantic forms', () => {
           <div style="--semanticFormsInputHeight: 50px"><select id="arrow-tall"><option>Taller</option></select></div>
         </form>`)
 
-      // how far the middle of the drawn arrow sits below the middle of the select, read from the pixels in the strip at the right of the field where the arrow is drawn
+      // how far the middle of the arrow sits below the middle of the select, read from the pixels at the right of the field
       const arrowOffset = async selector => {
         const select = page.locator(selector)
         await select.scrollIntoViewIfNeeded()
@@ -1506,7 +1641,7 @@ test.describe('semantic forms', () => {
           const context = canvas.getContext('2d')
           context.drawImage(image, 0, 0)
           const pixels = context.getImageData(0, 0, image.width, image.height).data
-          // weight each row by how dark it is, which finds the middle of the arrow to a fraction of a pixel despite its antialiased edges
+          // weighing each row by how dark it is finds the arrow's middle to a fraction of a pixel
           let weight = 0
           let sum = 0
           for (let y = 0; y < image.height; y++) {
@@ -1527,7 +1662,7 @@ test.describe('semantic forms', () => {
       expect(await height('#arrow-default')).toBe(38)
       expect(await height('#arrow-short')).toBe(32)
 
-      // the arrow sits wherever the field happens to land on the pixel grid, which moves its antialiased edges by up to a pixel between fields. an arrow placed a fixed distance from the top is off by 3px at 32px and 6px at 50px, well clear of that
+      // the arrow's edges move by up to a pixel depending on where the field falls on the pixel grid
       const atDefault = await arrowOffset('#arrow-default')
       expect(Math.abs(atDefault)).toBeLessThan(2)
       expect(Math.abs(await arrowOffset('#arrow-short') - atDefault)).toBeLessThan(1.5)
@@ -1536,7 +1671,7 @@ test.describe('semantic forms', () => {
   })
 
   test.describe('custom layout', () => {
-    // the rows of a settings form, written the recommended way: a <dl> with a <div> per field, the label in the <dt> and the control in the <dd>. the prefix keeps the ids apart when more than one copy is on the page
+    // the rows of a settings form, laid out by the app. the prefix keeps the ids of each copy apart
     const settingsRows = prefix => `
       <div class="colspan-2 col-2">
         <dt><label for="${prefix}-text">Text</label><p>A description.</p></dt>
@@ -1595,7 +1730,7 @@ test.describe('semantic forms', () => {
         <dd><button type="button" id="${prefix}-button">Reset</button></dd>
       </div>`
 
-    // the class on the form, on a fieldset, and on a <dl>. the last two share their form with an ordinary <dl>, which has to keep the grid layout. the column classes on the fieldset and the <dl> are there to show they are ignored
+    // the class on a form, on a fieldset, and on a <dl>. the last two have an ordinary <dl> beside them. the column classes are there to show that they are ignored
     const customLayoutForms = `
       <form class="semanticForms customLayout" id="cl-form">
         <fieldset><legend>On the form</legend><dl id="cl-form-dl">${settingsRows('clf')}</dl></fieldset>
@@ -1626,7 +1761,7 @@ test.describe('semantic forms', () => {
         test('should not add, move, hide or rewrite anything around the fields', async ({ page }) => {
           await addCustomLayoutForms(page)
 
-          // the markup is exactly as written, apart from the marker on each enhanced field, the role a switch is given where the browser does not supply one, and the sizing of a textarea
+          // the markup is as written, apart from the class on each enhanced field, the role of a switch, and the size of a textarea
           const markup = await page.locator(dl).evaluate(element => {
             const copy = element.cloneNode(true)
             for (const field of copy.querySelectorAll('.semanticform')) {
@@ -1634,7 +1769,6 @@ test.describe('semantic forms', () => {
               if (!field.classList.length) field.removeAttribute('class')
             }
             for (const field of copy.querySelectorAll('[role=switch]')) field.removeAttribute('role')
-            // a textarea still sizes itself to its text, which it does with inline styles and its rows
             for (const field of copy.querySelectorAll('textarea')) {
               field.removeAttribute('style')
               field.removeAttribute('rows')
@@ -1653,7 +1787,7 @@ test.describe('semantic forms', () => {
           await expect(page.locator(`${dl} [hidden]`)).toHaveCount(0)
           expect(await page.locator(`#${prefix}-text`).getAttribute('placeholder')).toBeNull()
 
-          // the fields are enhanced all the same
+          // the fields are still enhanced
           await expect(page.locator(`#${prefix}-text`)).toContainClass('semanticform')
         })
 
@@ -1665,7 +1799,7 @@ test.describe('semantic forms', () => {
             expect(await style(page, `${dl} dt label[for=${prefix}-${field}]`, 'position')).toBe('static')
             expect(await style(page, `${dl} dt label[for=${prefix}-${field}]`, 'transform')).toBe('none')
           }
-          // the range keeps its label as written, with no value appended
+          // the range has no value added to its label
           await page.locator(`#${prefix}-range`).fill('70')
           await expect(page.locator(`${dl} dt label[for=${prefix}-range]`)).toHaveText('Range')
         })
@@ -1690,7 +1824,7 @@ test.describe('semantic forms', () => {
             expect(await style(page, dd, 'padding-left')).toBe('0px')
           }
 
-          // a lone button is not stretched to the field height, and the list of checkboxes is not given the grid's column
+          // a button is not stretched to the height of a field, and the list of checkboxes is not made a column
           expect(await style(page, `#${prefix}-button`, 'height')).not.toBe('38px')
           expect(await style(page, `${dl} dd.checkboxes ul`, 'flex-direction')).toBe('row')
         })
@@ -1724,28 +1858,17 @@ test.describe('semantic forms', () => {
           expect(await style(page, switchSelector, 'width')).toBe('34px')
           expect(await style(page, switchSelector, 'height')).toBe('18px')
           expect(await style(page, switchSelector, 'background-image')).toContain('radial-gradient')
-          const onColor = await page.locator(switchSelector).evaluate(element => {
-            // the on color resolved the way the browser resolves it, which may be the system accent color
-            const probe = document.createElement('div')
-            probe.style.color = window.getComputedStyle(element).getPropertyValue('--semanticFormsSwitchOnColor')
-            element.closest('form').append(probe)
-            const color = window.getComputedStyle(probe).color
-            probe.remove()
-            return color
-          })
-          expect(await style(page, switchSelector, 'background-color')).toBe(onColor)
+          expect(await style(page, switchSelector, 'background-color')).toBe(await switchOnColor(page, switchSelector))
 
-          // the switch is still a switch, and still drags
-          if (!(await page.evaluate(() => 'switch' in window.HTMLInputElement.prototype))) {
-            await expect(page.locator(switchSelector)).toHaveAttribute('role', 'switch')
-          }
+          // the switch can still be dragged
+          if (!await hasNativeSwitches(page)) await expect(page.locator(switchSelector)).toHaveAttribute('role', 'switch')
           await dragSwitch(page, page.locator(switchSelector), -30)
           await expect(page.locator(switchSelector)).not.toBeChecked()
 
           expect(await style(page, `#${prefix}-button`, 'background-image')).toContain('linear-gradient')
           expect(await style(page, `#${prefix}-button`, 'border-top-left-radius')).toBe('20px')
 
-          // a field focused in a custom layout gets the same highlight as anywhere else
+          // a focused field has the same highlight as anywhere else
           await page.locator(`#${prefix}-text`).focus()
           expect(await style(page, `#${prefix}-text`, 'box-shadow')).toContain('inset')
         })
@@ -1755,7 +1878,7 @@ test.describe('semantic forms', () => {
           const message = `${dl} dd:has(#${prefix}-number) [data-invalid-text]`
           await expect(page.locator(message)).toBeHidden()
 
-          // the browser's own validation, once the user has changed the field
+          // when the browser finds what was typed invalid
           await page.locator(`#${prefix}-number`).fill('50')
           await page.locator(`#${prefix}-number`).blur()
           await expect(page.locator(message)).toBeVisible()
@@ -1766,7 +1889,7 @@ test.describe('semantic forms', () => {
           await page.locator(`#${prefix}-number`).blur()
           await expect(page.locator(message)).toBeHidden()
 
-          // and an invalid class the app adds itself
+          // and when the app adds the invalid class
           await page.locator(`#${prefix}-number`).evaluate(element => element.classList.add('invalid'))
           await expect(page.locator(message)).toBeVisible()
         })
@@ -1786,7 +1909,7 @@ test.describe('semantic forms', () => {
     })
 
     test('should leave the grid layout of the demo page as it was', async ({ page }) => {
-      // a spot check of the rules the class turns off, on the page's own forms, which never use it
+      // some of the rules that customLayout turns off
       const dl = page.locator('#basic_inputs dl').first()
       await expect(dl).toContainClass('floatLabelForm')
       expect(await dl.evaluate(element => window.getComputedStyle(element).display)).toBe('grid')
@@ -1826,13 +1949,13 @@ test.describe('semantic forms', () => {
         await expect(page.locator(second)).toBeVisible()
         await expect(page.locator(first)).toBeHidden()
 
-        // and the fields in the panels are left alone
+        // and nothing is added around the fields in the panels
         await expect(page.locator(`${form} .floatLabelFormAnimatedLabel, ${form} button.clear`)).toHaveCount(0)
       }
     })
 
     test('should not lay the dl out without javascript either', async ({ page }) => {
-      // the lowFlow class gives the layout a browser without javascript gets
+      // the lowFlow class gives the layout that a browser without javascript gets
       await addForm(page, `
         <form class="semanticForms lowFlow customLayout" id="cl-low-flow">
           <dl>${settingsRows('cll')}</dl>
@@ -1854,7 +1977,7 @@ test.describe('semantic forms', () => {
 
   test.describe('style scoping', () => {
     test('should not style markup outside a semanticForms element', async ({ page }) => {
-      // the library's promise is that it sets no global styles, so nothing in its stylesheet should match ordinary page markup that happens to use the same elements
+      // the library sets no global styles
       const stylesheet = fs.readFileSync(path.join(process.cwd(), 'dist', 'semantic-forms.css'), 'utf8')
 
       const matching = await page.evaluate(async css => {
@@ -1884,7 +2007,7 @@ test.describe('semantic forms', () => {
             try {
               if (outside.querySelectorAll(rule.selectorText).length) hits.push(rule.selectorText)
             } catch (error) {
-              // a selector this browser cannot parse cannot match either
+              // a selector this browser cannot parse matches nothing either
             }
           }
         }
@@ -1898,14 +2021,14 @@ test.describe('semantic forms', () => {
   })
 
   test.describe('forms inside a shadow root', () => {
-    // builds a shadow root holding a semanticForms form, and enhances it by passing the root in
+    // adds a shadow root with a form in it, and enhances it
     const addShadowForm = page => page.evaluate(async () => {
       const host = document.createElement('div')
       host.id = 'shadow-host'
       document.body.append(host)
       const root = host.attachShadow({ mode: 'open' })
 
-      // a shadow root does not inherit the page's stylesheets, so the consumer adopts them
+      // a shadow root does not get the page's stylesheets
       const sheet = new window.CSSStyleSheet()
       await sheet.replace(await (await window.fetch('/css/semantic-forms-styles.css')).text())
       root.adoptedStyleSheets = [sheet]
@@ -1922,28 +2045,16 @@ test.describe('semantic forms', () => {
       window.semanticForms(root)
     })
 
-    // the tests read through the shadow boundary, which locators cannot cross by selector alone
-    const inShadow = (page, selector, read) => page.evaluate(([sel, fn]) => {
-      const root = document.querySelector('#shadow-host').shadowRoot
-      // eslint-disable-next-line no-new-func
-      return new Function('element', 'root', `return (${fn})(element, root)`)(root.querySelector(sel), root)
-    }, [selector, read.toString()])
-
     test('should enhance a form in the shadow root it is given', async ({ page }) => {
       await addShadowForm(page)
-
-      expect(await inShadow(page, '#shadow-form', form => form.classList.contains('semanticFormsActive'))).toBe(true)
-      expect(await inShadow(page, '#shadow-field', field => field.classList.contains('semanticform'))).toBe(true)
-
-      // the label lookup has to happen in the shadow tree, or the field is skipped entirely
-      expect(await inShadow(page, '#shadow-field', (field, root) => !!root.querySelector('label.floatLabelFormAnimatedLabel'))).toBe(true)
-      expect(await inShadow(page, '#shadow-field', (field, root) => !!root.querySelector('button.clear'))).toBe(true)
+      await expect(page.locator('#shadow-form')).toContainClass('semanticFormsActive')
+      await expect(page.locator('#shadow-field')).toContainClass('semanticform')
+      await expect(page.locator('#shadow-form label.floatLabelFormAnimatedLabel')).toHaveCount(1)
+      await expect(page.locator('#shadow-form button.clear')).toHaveCount(1)
     })
 
     test('should leave the forms in the main document working', async ({ page }) => {
       await addShadowForm(page)
-
-      // the shadow root gets its own observer rather than replacing the document's
       await expect(page.locator('#high_flow')).toContainClass('semanticFormsActive')
       expect(await page.evaluate(() => typeof window.semanticFormsObserver)).toBe('object')
     })
@@ -1951,9 +2062,10 @@ test.describe('semantic forms', () => {
     test('should follow the system\'s dark mode, or a class inside the shadow root', async ({ page }) => {
       await page.emulateMedia({ colorScheme: 'dark' })
       await addShadowForm(page)
-      const textColor = () => inShadow(page, '#shadow-form', form => window.getComputedStyle(form).getPropertyValue('--semanticFormsTextColor').trim())
+      const form = page.locator('#shadow-form')
+      const textColor = () => form.evaluate(element => window.getComputedStyle(element).getPropertyValue('--semanticFormsTextColor').trim())
       expect(await textColor()).toBe('#fff')
-      await inShadow(page, '#shadow-form', form => form.classList.add('light'))
+      await form.evaluate(element => element.classList.add('light'))
       expect(await textColor()).toBe('#000')
     })
 
@@ -1972,7 +2084,7 @@ test.describe('semantic forms', () => {
           </form>`
       })
 
-      await expect.poll(() => inShadow(page, '#shadow-field-2', field => field.classList.contains('semanticform'))).toBe(true)
+      await expect(page.locator('#shadow-field-2')).toContainClass('semanticform')
     })
 
     test('should reinitialize a form using the tree it belongs to', async ({ page }) => {
@@ -1988,13 +2100,13 @@ test.describe('semantic forms', () => {
         window.semanticForms.reinitialize(root.querySelector('#shadow-form'))
       })
 
-      expect(await inShadow(page, '#shadow-added', field => field.classList.contains('semanticform'))).toBe(true)
+      await expect(page.locator('#shadow-added')).toContainClass('semanticform')
     })
   })
 
   test.describe('the reinitialize api', () => {
     test('should re-enhance a form that is passed to reinitialize', async ({ page }) => {
-      // a field added to an already active form is not picked up on its own, because the mutation observer only reacts to whole forms being added to the page
+      // only a whole form added to the page is enhanced by itself
       await page.evaluate(() => {
         document.querySelector('#high_flow dl').insertAdjacentHTML('beforeend', `
           <div>
@@ -2010,7 +2122,7 @@ test.describe('semantic forms', () => {
     })
 
     test('should rescan for inactive forms when reinitialize is called with no arguments', async ({ page }) => {
-      // with the observer disconnected, nothing enhances the new form until reinitialize runs
+      // nothing enhances the new form by itself without the observer
       await page.evaluate(() => {
         window.semanticFormsObserver.disconnect()
         document.body.insertAdjacentHTML('beforeend', `
@@ -2043,26 +2155,8 @@ test.describe('semantic forms', () => {
     })
   })
 
-  test.describe('unsupported browsers', () => {
-    test('should warn and leave forms untouched when a required feature is missing', async ({ page }) => {
-      const warnings = []
-      page.on('console', message => {
-        if (message.type() === 'warning') warnings.push(message.text())
-      })
-
-      // getElementsByClassName is one of the features the library feature detects, and unlike the others nothing else on the demo page needs it
-      await page.addInitScript(() => {
-        Object.defineProperty(document, 'getElementsByClassName', { get: () => undefined })
-      })
-      await page.goto('/fullDemo.html')
-
-      await expect.poll(() => warnings.some(warning => warning.includes('unsupported browser'))).toBe(true)
-      await expect(page.locator('form.semanticForms').first()).not.toContainClass('semanticFormsActive')
-    })
-  })
-
   test.describe('platform specific keyboard shortcut symbols', () => {
-    // the library reads navigator.platform to decide which modifier symbols to show
+    // the library reads navigator.platform to choose the symbols
     const openDemoOn = async (page, platform) => {
       await page.addInitScript(value => {
         Object.defineProperty(window.navigator, 'platform', { get: () => value })
@@ -2076,14 +2170,14 @@ test.describe('semantic forms', () => {
       await expect(shortcuts.nth(0)).toHaveText('⌘ P')
       await expect(shortcuts.nth(2)).toHaveText('⌥ P')
 
-      // the default modifier resolves to command rather than control here
+      // the default modifier is command here
       await page.keyboard.press('Meta+P')
       await expect(page.locator('#custom-focus-input')).toBeFocused()
     })
 
     test('should fall back to the default modifier on an unrecognized platform', async ({ page }) => {
       await openDemoOn(page, 'SomeUnknownPlatform')
-      // with no operating system detected the default modifier is the meta key, named in words since there is no platform symbol to show for it
+      // the default modifier is the meta key here, which is written as a word
       await expect(page.locator('#keyboard_shortcuts .focus-key kbd').nth(0)).toHaveText('Meta P')
     })
 
@@ -2111,7 +2205,7 @@ test.describe('semantic forms', () => {
         </form>`)
 
       await expect.poll(() => errors.some(error => error.includes('without a properly associated label'))).toBe(true)
-      // the input is left alone rather than being half enhanced
+      // and the field is left alone
       await expect(page.locator('#unlabeled-input')).not.toContainClass('semanticform')
     })
 
@@ -2177,7 +2271,7 @@ test.describe('semantic forms', () => {
             </div>
             <div>
               <dt><label for="duplicate-two">Second</label></dt>
-              <dd><input id="duplicate-two" name="duplicate-two" type="text" data-focus-key="Z"></dd>
+              <dd><input id="duplicate-two" name="duplicate-two" type="text" data-focus-key="z"></dd>
             </div>
           </dl>
         </form>`)
@@ -2202,7 +2296,6 @@ test.describe('semantic forms', () => {
     test('should report a checkbox that is not inside a dd', async ({ page }) => {
       const errors = watchConsole(page, 'error')
 
-      // the form deliberately has no id, so that the label is matched by "for" rather than by the "data-for" lookup a checkbox group would otherwise use
       await addForm(page, `
         <form class="semanticForms">
           <dl>
@@ -2211,10 +2304,33 @@ test.describe('semantic forms', () => {
           </dl>
         </form>`)
 
-      await expect.poll(() => errors.some(error => error.includes('not inside a <dd> element'))).toBe(true)
+      await expect.poll(() => errors.some(error => error.includes('does not have a corresponding <dd> element'))).toBe(true)
     })
 
-    test('should warn about an invalid [data-max-rows] value and ignore it', async ({ page }) => {
+    test('should not cover a field with its label when it is not in a dt and a dd', async ({ page }) => {
+      await addForm(page, `
+        <form class="semanticForms"><dl>
+          <div><dt><label for="only-dt">Only a dt</label></dt><input type="text" id="only-dt" name="only-dt" value="Value"></div>
+          <div><label for="only-dd">Only a dd</label><dd><input type="text" id="only-dd" name="only-dd" value="Value"></dd></div>
+          <div><dd><label for="label-in-dd">Label in the dd</label><input type="text" id="label-in-dd" name="label-in-dd" value="Value"></dd></div>
+          <dd class="col-2"><label for="only-a-dd">No div either</label><input type="text" id="only-a-dd" name="only-a-dd" value="Value"></dd>
+          <div><label for="neither">Neither</label><input type="text" id="neither" name="neither" value="Value"></div>
+        </dl></form>`)
+
+      for (const id of ['only-dt', 'only-dd', 'label-in-dd', 'only-a-dd', 'neither']) {
+        await expect.poll(() => page.locator(`#${id}`).evaluate(input => {
+          const label = [...input.labels].find(label => label.checkVisibility()).getBoundingClientRect()
+          const field = input.getBoundingClientRect()
+          return label.bottom <= field.top || label.top >= field.bottom
+        }), id).toBe(true)
+      }
+
+      // a field only needs the dd for the rest of its enhancements
+      await expect(page.locator('#only-dd ~ button.clear')).toBeVisible()
+      await expect(page.locator('div.col-2 > dd > #only-a-dd')).toBeVisible()
+    })
+
+    test('should warn once about an invalid [data-max-rows] value and ignore it', async ({ page }) => {
       const warnings = watchConsole(page, 'warning')
 
       await addForm(page, `
@@ -2227,14 +2343,42 @@ test.describe('semantic forms', () => {
           </dl>
         </form>`)
 
-      await expect.poll(() => warnings.some(warning => warning.includes('data-max-rows'))).toBe(true)
+      await expect(page.locator('#bad-rows')).toHaveAttribute('rows', '5')
+      await page.locator('#bad-rows').fill('one\n'.repeat(7) + 'eight')
+      await expect(page.locator('#bad-rows')).toHaveAttribute('rows', '8')
+      expect(warnings.filter(warning => warning.includes('data-max-rows'))).toHaveLength(1)
+    })
+  })
+
+  test.describe('misspelled attributes', () => {
+    const suggestions = messages => messages.filter(message => message.includes('Did you mean'))
+
+    test('should suggest the attribute that was meant, once for each misspelling', async ({ page }) => {
+      const warnings = watchConsole(page, 'warning')
+      await addForm(page, `
+        <form class="semanticForms" id="misspelled-form"><dl>
+          <div><dt><label for="misspelled-one" data-show-help-icn>One</label></dt><dd><input type="text" id="misspelled-one" name="misspelled-one" data-focus-kye="j"></dd></div>
+          <div><dt><label for="misspelled-two">Two</label></dt><dd><input type="text" id="misspelled-two" name="misspelled-two" data-focus-kye="k"></dd></div>
+        </dl></form>`)
+      await expect(page.locator('#misspelled-two')).toContainClass('semanticform')
+      expect(suggestions(warnings).sort()).toEqual([
+        expect.stringContaining('Found an unknown "data-focus-kye" attribute. Did you mean "data-focus-key"?'),
+        expect.stringContaining('Found an unknown "data-show-help-icn" attribute. Did you mean "data-show-help-icon"?')
+      ])
+    })
+
+    test('should not warn about an app\'s own attributes, or on the demo page', async ({ page }) => {
+      const warnings = watchConsole(page, 'warning')
+      await page.goto('/fullDemo.html')
+      await addForm(page, '<form class="semanticForms" id="own-attributes-form"><dl><div><dt><label for="own-attributes" data-help-text="a">Own</label></dt><dd><input type="text" id="own-attributes" name="own-attributes" data-id="1" data-max="2" data-focus="3" data-focus-id="4" data-rows="5" data-display="6" data-max-length="7" data-auto-complete="8" data-testid="9"></dd></div></dl></form>')
+      await expect(page.locator('#own-attributes')).toContainClass('semanticform')
+      expect(suggestions(warnings)).toEqual([])
     })
   })
 
   test.describe('unusual fields', () => {
     test('should keep enhancing a form past a file input the user cannot change', async ({ page }) => {
-      const errors = []
-      page.on('pageerror', error => errors.push(error.message))
+      const errors = watchErrors(page)
 
       await addForm(page, `
         <form class="semanticForms" id="locked-file-form"><dl>
@@ -2244,7 +2388,7 @@ test.describe('semantic forms', () => {
         </dl></form>`)
 
       await expect(page.locator('#after-file')).toContainClass('semanticform')
-      await expect(page.locator('#locked-file-form button.clear')).toHaveCount(1) // only the text field's
+      await expect(page.locator('#locked-file-form button.clear')).toHaveCount(1) // the text field's
       expect(errors).toEqual([])
     })
 
@@ -2291,11 +2435,50 @@ test.describe('semantic forms', () => {
       await page.locator('#hidden-area-form [role=tab]').nth(1).click()
       await expect(area).toHaveAttribute('rows', '8')
 
-      // one long line wraps onto more rows the narrower the field gets
+      // a long line takes more rows in a narrower field
       await area.fill('word '.repeat(60))
       const wide = Number(await area.getAttribute('rows'))
       await area.evaluate(field => { field.closest('dl').style.width = '200px' })
       await expect.poll(async () => Number(await area.getAttribute('rows'))).toBeGreaterThan(wide)
+    })
+
+    test('should enhance an input with no type, or with one that is not written the usual way', async ({ page }) => {
+      const field = (id, attributes) => `<div><dt><label for="${id}">Field</label></dt><dd><input id="${id}" name="${id}" ${attributes}></dd></div>`
+      await addForm(page, `<form class="semanticForms"><dl>${field('no-type', '')}${field('upper-type', 'type="EMAIL"')}${field('unknown-type', 'type="made-up"')}</dl></form>`)
+      for (const id of ['no-type', 'upper-type', 'unknown-type']) {
+        await expect(page.locator(`#${id}`)).toContainClass('semanticform')
+        await expect(page.locator(`#${id} ~ label.floatLabelFormAnimatedLabel`)).toHaveCount(1)
+        await expect(page.locator(`#${id} ~ button.clear`)).toHaveCount(1)
+      }
+    })
+
+    test('should keep up with a form being reset', async ({ page }) => {
+      await addForm(page, `
+        <form class="semanticForms" id="reset-form">
+          <dl>
+            <div><dt><label for="reset-email">Email</label></dt><dd><input type="email" id="reset-email" name="reset-email"></dd></div>
+            <div><dt><label for="reset-range">Range</label></dt><dd><input type="range" id="reset-range" name="reset-range" value="50" data-display-value></dd></div>
+            <div><dt><label for="reset-file">File</label></dt><dd><input type="file" id="reset-file" name="reset-file"></dd></div>
+            <div><dt><label for="reset-area">Notes</label></dt><dd><textarea id="reset-area" name="reset-area"></textarea></dd></div>
+          </dl>
+          <button type="reset">Reset</button>
+        </form>`)
+      const [email, output, clearFile, area] = ['#reset-email', '#reset-form output', '#semanticFormsClearButton_reset-file', '#reset-area'].map(selector => page.locator(selector))
+      await email.fill('not an email')
+      await email.blur()
+      await page.locator('#reset-range').fill('70')
+      await page.locator('#reset-file').setInputFiles({ name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('a note') })
+      await area.fill('one\n'.repeat(7) + 'eight')
+      await expect(email).toHaveAttribute('aria-invalid', 'true')
+      await expect(output).toHaveText('70')
+      await expect(clearFile).toBeVisible()
+      await expect(area).toHaveAttribute('rows', '8')
+
+      await page.locator('#reset-form button[type=reset]').click()
+      await expect(email).not.toHaveAttribute('aria-invalid')
+      await expect(output).toHaveText('50')
+      await expect(clearFile).toBeHidden()
+      await expect(area).toHaveAttribute('rows', '5')
     })
 
     test('should enhance a semanticForms table added to the page on its own', async ({ page }) => {
@@ -2306,8 +2489,7 @@ test.describe('semantic forms', () => {
 
   test.describe('keyboard shortcuts', () => {
     test('should focus a field turned into a textarea by data-auto-grow', async ({ page }) => {
-      const errors = []
-      page.on('pageerror', error => errors.push(error.message))
+      const errors = watchErrors(page)
       await addForm(page, '<form class="semanticForms" id="grow-key-form"><dl><div><dt><label for="grow-key">Grows</label></dt><dd><input type="text" id="grow-key" name="grow-key" data-auto-grow data-focus-key="g"></dd></div></dl></form>')
 
       await expect(page.locator('#grow-key-form .focus-key')).toHaveCount(1)
@@ -2333,6 +2515,77 @@ test.describe('semantic forms', () => {
       await expect(page.locator('#win-key')).toBeFocused()
     })
 
+    test('should ignore a keydown without a key, which autofill sends', async ({ page }) => {
+      const errors = watchErrors(page)
+      await page.locator('#name').evaluate(input => input.dispatchEvent(new window.Event('keydown', { bubbles: true })))
+      await page.keyboard.press('ControlOrMeta+P')
+      await expect(page.locator('#custom-focus-input')).toBeFocused()
+      expect(errors).toEqual([])
+    })
+
+    test('should go by the character a key types on the visitor\'s own keyboard', async ({ page }) => {
+      await addForm(page, '<form class="semanticForms"><dl><div><dt><label for="slash-key">Slash</label></dt><dd><input type="text" id="slash-key" name="slash-key" data-focus-key="/" data-focus-modifier="alt"></dd></div></dl></form>')
+      await expect(page.locator('#slash-key')).toContainClass('semanticform')
+
+      // a german keyboard types a slash with shift and 7
+      await page.evaluate(() => document.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: '/', code: 'Digit7', altKey: true, shiftKey: true, bubbles: true })))
+      await expect(page.locator('#slash-key')).toBeFocused()
+    })
+
+    test('should go by the key when a mac types something else on it', async ({ page }) => {
+      await addForm(page, `
+        <form class="semanticForms" id="mac-key-form"><dl>
+          <div><dt><label for="quote-key">Quote</label></dt><dd><input type="text" id="quote-key" name="quote-key" data-focus-key="&quot;" data-focus-modifier="alt"></dd></div>
+          <div><dt><label for="five-key">Five</label></dt><dd><input type="text" id="five-key" name="five-key" data-focus-key="5" data-focus-modifier="alt"></dd></div>
+          <div><dt><label for="letter-key">Letter</label></dt><dd><input type="text" id="letter-key" name="letter-key" data-focus-key="o" data-focus-modifier="alt"></dd></div>
+        </dl></form>`)
+      await expect(page.locator('#mac-key-form .focus-key')).toHaveCount(3)
+      const press = (key, code, shiftKey) => page.evaluate(event => document.body.dispatchEvent(new window.KeyboardEvent('keydown', event)), { key, code, shiftKey, altKey: true, bubbles: true })
+
+      await press('Æ', 'Quote', true)
+      await expect(page.locator('#quote-key')).toBeFocused()
+      await press('∞', 'Digit5', false)
+      await expect(page.locator('#five-key')).toBeFocused()
+      await press('ø', 'KeyO', false)
+      await expect(page.locator('#letter-key')).toBeFocused()
+
+      // a letter is not a shortcut with shift held
+      await page.locator('#five-key').focus()
+      await press('Ø', 'KeyO', true)
+      await press('O', 'KeyO', true)
+      await expect(page.locator('#five-key')).toBeFocused()
+    })
+
+    test('should open the tab a field is in', async ({ page }) => {
+      await addForm(page, `
+        <form class="semanticForms" id="tabbed-key-form"><div class="tabs">
+          <fieldset><legend>First</legend></fieldset>
+          <fieldset><legend>Second</legend><div class="tabs">
+            <fieldset><legend>Third</legend></fieldset>
+            <fieldset><legend>Fourth</legend><dl><div><dt><label for="tabbed-key">Tabbed</label></dt><dd><input type="text" id="tabbed-key" name="tabbed-key" data-focus-key="j"></dd></div></dl></fieldset>
+          </div></fieldset>
+        </div></form>`)
+      await expect(page.locator('#tabbed-key-form [role=tab]')).toHaveCount(4)
+      await expect(page.locator('#tabbed-key')).toBeHidden()
+      await page.keyboard.press('ControlOrMeta+J')
+      await expect(page.locator('#tabbed-key')).toBeFocused()
+    })
+
+    test('should leave a key alone once the field it focuses has left the page', async ({ page }) => {
+      await addForm(page, '<form class="semanticForms" id="gone-form"><dl><div><dt><label for="gone">Gone</label></dt><dd><input type="text" id="gone" name="gone" data-focus-key="j" data-focus-modifier="alt"></dd></div></dl></form>')
+      await expect(page.locator('#gone')).toContainClass('semanticform')
+      const taken = () => page.evaluate(() => !document.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'j', code: 'KeyJ', altKey: true, bubbles: true, cancelable: true })))
+      expect(await taken()).toBe(true)
+      await page.evaluate(() => document.getElementById('gone-form').remove())
+      expect(await taken()).toBe(false)
+    })
+
+    test('should draw no hint for an empty focus key', async ({ page }) => {
+      await addForm(page, '<form class="semanticForms" id="empty-key-form"><dl><div><dt><label for="empty-key">Empty</label></dt><dd><input type="text" id="empty-key" name="empty-key" data-focus-key=""></dd></div></dl></form>')
+      await expect(page.locator('#empty-key')).toContainClass('semanticform')
+      await expect(page.locator('#empty-key-form .focus-key')).toHaveCount(0)
+    })
+
     test('should not fire a shortcut when another modifier is held as well', async ({ page }) => {
       await addForm(page, '<form class="semanticForms" id="extra-mod-form"><dl><div><dt><label for="extra-mod">Extra</label></dt><dd><input type="text" id="extra-mod" name="extra-mod" data-focus-key="m"></dd></div></dl></form>')
       await expect(page.locator('#extra-mod-form .focus-key')).toHaveCount(1)
@@ -2345,12 +2598,12 @@ test.describe('semantic forms', () => {
   })
 
   test.describe('generated wrappers', () => {
-    // returns the label of each field in a form, in the order they appear in the dom
+    // the label of each field in a form, in the order they are in the page
     const fieldOrder = (page, selector) => page.evaluate(target =>
       [...document.querySelectorAll(`${target} dl > div`)].map(field => field.querySelector('dt label')?.textContent), selector)
 
     test('should leave fields in the order they were written', async ({ page }) => {
-      // buttons are not enhanced, so nothing moves them. enhanced fields must not be moved either, or they end up ordered after everything the enhancer leaves alone
+      // the library adds nothing around a button
       await addForm(page, `
         <form class="semanticForms" id="ordering-form">
           <dl>
@@ -2399,7 +2652,7 @@ test.describe('semantic forms', () => {
       await expect.poll(() => fieldOrder(page, '#mixed-ordering-form'))
         .toEqual(['One', 'Two', 'Three', 'Four'])
 
-      // and everything that was loose in the dl ends up inside a wrapper
+      // and each pair is in a wrapper
       await expect(page.locator('#mixed-ordering-form dl > dt')).toHaveCount(0)
       await expect(page.locator('#mixed-ordering-form dl > dd')).toHaveCount(0)
     })
@@ -2428,6 +2681,23 @@ test.describe('semantic forms', () => {
 
       await expect(page.locator('#colspan-form dl > div')).toContainClass('colspan-2')
       await expect(page.locator('#colspan-form dd')).not.toContainClass('colspan-2')
+    })
+
+    test('should move the column classes of a checkbox, and of a group of them, onto the wrapper', async ({ page }) => {
+      await addForm(page, `
+        <form class="semanticForms" id="checkbox-columns-form"><dl>
+          <div><dt><label for="wide-checkbox">Wide</label></dt><dd class="colspan-2"><input type="checkbox" id="wide-checkbox" name="wide-checkbox"></dd></div>
+          <div><dt><label data-for="wide-group">Group</label></dt><dd class="checkboxes col-2"><ul id="wide-group"><li><input type="checkbox" id="wide-group-one" name="wide-group"> <label for="wide-group-one">One</label></li></ul></dd></div>
+        </dl></form>`)
+      await expect(page.locator('#checkbox-columns-form dl > div').nth(0)).toContainClass('colspan-2')
+      await expect(page.locator('#checkbox-columns-form dl > div').nth(1)).toContainClass('col-2')
+    })
+
+    test('should only move classes that name a column', async ({ page }) => {
+      await addForm(page, '<form class="semanticForms" id="other-classes-form"><dl><div><dt><label for="other-classes">Other</label></dt><dd class="col-12 colspan-10 mine"><input type="text" id="other-classes" name="other-classes"></dd></div></dl></form>')
+      await expect(page.locator('#other-classes')).toContainClass('semanticform')
+      await expect(page.locator('#other-classes-form dd')).toHaveClass('col-12 colspan-10 mine')
+      await expect(page.locator('#other-classes-form dl > div')).not.toHaveClass(/col/)
     })
 
     test('should hide the generated wrapper when both the dt and dd are hidden', async ({ page }) => {
@@ -2481,7 +2751,7 @@ test.describe('semantic forms', () => {
           </dl>
         </form>`)
 
-      // the existing label is reused rather than a second one being appended
+      // no second label is added
       await expect(page.locator('#labeled-group > label')).toHaveCount(1)
     })
 
@@ -2499,7 +2769,7 @@ test.describe('semantic forms', () => {
   })
 
   test.describe('tables', () => {
-    // the bottom border of each cell in a row of a table, by the row's place in its part of the table, such as 'tbody tr:last-child'
+    // the bottom border of each cell in a table's row
     const bottomBorders = (page, table, row) => page.locator(`${table} ${row}`).evaluate(tr => [...tr.children].map(cell => window.getComputedStyle(cell).borderBottomWidth))
 
     test('should draw no bottom border on the last row of a table, since the table draws its own', async ({ page }) => {
@@ -2526,6 +2796,25 @@ test.describe('semantic forms', () => {
   })
 
   test.describe('in an app', () => {
+    test('should load outside a browser without throwing, as it does when an app renders on a server', () => {
+      expect(typeof require('../dist/semantic-forms.cjs')).toBe('function')
+    })
+
+    for (const build of ['semantic-forms.js', 'semantic-forms.min.js', 'semantic-forms.mjs', 'semantic-forms.min.mjs']) {
+      test(`should enhance the page once it loads when ${build} is called from the <head>`, async ({ page }) => {
+        const script = build.endsWith('.mjs')
+          ? `<script type="module">import semanticForms from '/${build}'; semanticForms()</script>`
+          : `<script src="/${build}"></script><script>semanticForms()</script>`
+        await page.route(`**/${build}`, route => route.fulfill({ path: path.join(__dirname, '../dist', build) }))
+        await page.route('**/head.html', route => route.fulfill({
+          contentType: 'text/html',
+          body: `<!DOCTYPE html><html lang="en"><head><title>Head</title>${script}</head><body><form class="semanticForms"></form></body></html>`
+        }))
+        await page.goto('/head.html')
+        await expect(page.locator('form')).toContainClass('semanticFormsActive')
+      })
+    }
+
     test('should add one keyboard listener however many forms are added, and keep shortcuts working', async ({ page }) => {
       const added = await page.evaluate(async () => {
         const listeners = new Set()
@@ -2539,14 +2828,12 @@ test.describe('semantic forms', () => {
         document.addEventListener = add
         return listeners.size
       })
-      // (the undo and redo listener is the same function each time, taken off and put back)
       expect(added).toBeLessThanOrEqual(1)
 
       await addForm(page, '<form class="semanticForms" id="later-shortcut-form"><dl><div><dt><label for="later-shortcut">Later</label></dt><dd><input type="text" id="later-shortcut" name="later-shortcut" data-focus-key="j"></dd></div></dl></form>')
       await expect(page.locator('#later-shortcut-form')).toContainClass('semanticFormsActive')
       await page.locator('body').click({ position: { x: 1, y: 1 } })
-      const modifier = await page.evaluate(() => /Mac/.test(navigator.platform) ? 'Meta' : 'Control')
-      await page.keyboard.press(`${modifier}+j`)
+      await page.keyboard.press('ControlOrMeta+j')
       await expect(page.locator('#later-shortcut')).toBeFocused()
     })
 
@@ -2560,10 +2847,9 @@ test.describe('semantic forms', () => {
     })
 
     test('should enhance the control of a field without an id, such as a switch', async ({ page }) => {
-      const native = await page.evaluate(() => 'switch' in window.HTMLInputElement.prototype)
       await addForm(page, '<form class="semanticForms" id="idless-form"><p><label><input type="checkbox" switch class="idless-switch"> On</label></p></form>')
       await expect(page.locator('#idless-form')).toContainClass('semanticFormsActive')
-      if (!native) await expect(page.locator('.idless-switch')).toHaveAttribute('role', 'switch')
+      if (!await hasNativeSwitches(page)) await expect(page.locator('.idless-switch')).toHaveAttribute('role', 'switch')
       await expect(page.locator('.idless-switch')).toContainClass('semanticform')
     })
 
@@ -2631,7 +2917,7 @@ test.describe('semantic forms', () => {
       await expect(page.locator('#checked-fieldSemanticFormsInvalid')).toHaveText('Enter a number.')
       await expect(page.locator('#checked-fieldSemanticFormsInvalid')).toBeVisible()
 
-      // again, with somewhere else to put the message, replacing it
+      // a second message replaces the first
       await page.evaluate(() => window.semanticForms.setInvalid(document.getElementById('checked-field'), 'Enter a smaller number.'))
       await expect(page.locator('#checked-fieldSemanticFormsInvalid')).toHaveText('Enter a smaller number.')
       await page.evaluate(() => window.semanticForms.clearInvalid(document.getElementById('checked-field')))
@@ -2651,24 +2937,62 @@ test.describe('semantic forms', () => {
         </dl></form>`)
       const field = page.locator('#user-invalid-field')
 
-      // an empty required field nobody has reached yet is not a mistake the visitor has made
+      // a required field is empty at first
       await expect(field).not.toHaveAttribute('aria-invalid')
 
-      // nor is one they only tabbed through, which is what marking it on blur gets wrong
+      // and it can be left empty by tabbing through it
       await field.focus()
       await field.blur()
       await expect(field).not.toHaveAttribute('aria-invalid')
 
-      // once they have left something behind that does not pass, it is, and the stylesheet outlines it
+      // what was typed does not pass
       await field.fill('not an email')
       await field.blur()
       expect(await field.evaluate(element => element.matches(':user-invalid'))).toBe(true)
       await expect(field).toHaveAttribute('aria-invalid', 'true')
 
-      // and correcting it takes both away again
+      // and now it does
       await field.fill('someone@example.com')
       expect(await field.evaluate(element => element.matches(':user-invalid'))).toBe(false)
       await expect(field).not.toHaveAttribute('aria-invalid')
+    })
+
+    test('should say every radio in a required group is valid once one is picked', async ({ page }) => {
+      await addForm(page, `
+        <form class="semanticForms" id="required-radios-form"><dl><div>
+          <dt><label data-for="required-radios">Size</label></dt>
+          <dd class="radios"><ul id="required-radios">
+            <li><input type="radio" id="size-small" name="size" required> <label for="size-small">Small</label></li>
+            <li><input type="radio" id="size-large" name="size" required> <label for="size-large">Large</label></li>
+          </ul></dd>
+        </div></dl><button type="submit">Send</button></form>`)
+      await page.locator('#required-radios-form button[type=submit]').click()
+      await expect(page.locator('#size-small')).toHaveAttribute('aria-invalid', 'true')
+      await expect(page.locator('#size-large')).toHaveAttribute('aria-invalid', 'true')
+
+      await page.locator('#size-large').check()
+      await expect(page.locator('#size-small')).not.toHaveAttribute('aria-invalid')
+      await expect(page.locator('#size-large')).not.toHaveAttribute('aria-invalid')
+    })
+
+    test('should describe an invalid field with the [data-invalid-text] beside it', async ({ page }) => {
+      await addForm(page, '<form class="semanticForms"><dl><div><dt><label for="described">Email</label></dt><dd><input type="email" id="described" name="described"><p data-invalid-text>Enter an email address.</p></dd></div></dl></form>')
+      const field = page.locator('#described')
+      await expect(field).toHaveAccessibleDescription('')
+      await field.fill('not an email')
+      await field.blur()
+      await expect(field).toHaveAccessibleDescription('Enter an email address.')
+      await field.fill('someone@example.com')
+      await expect(field).toHaveAccessibleDescription('')
+    })
+
+    test('should leave an aria-invalid that the app sets alone', async ({ page }) => {
+      await addForm(page, '<form class="semanticForms"><dl><div><dt><label for="taken">Name</label></dt><dd><input type="text" id="taken" name="taken" aria-invalid="true"></dd></div></dl></form>')
+      const field = page.locator('#taken')
+      await expect(field).toContainClass('semanticform')
+      await field.fill('text')
+      await field.blur()
+      await expect(field).toHaveAttribute('aria-invalid', 'true')
     })
 
     test('should read a help icon\'s text out with the fields it describes', async ({ page }) => {
@@ -2683,7 +3007,7 @@ test.describe('semantic forms', () => {
           </div>
         </dl></form>`)
 
-      // what a screen reader reads as the field's description, which a title on the group's label never reached
+      // what a screen reader reads out as a field's description
       const description = selector => page.evaluate(target => {
         const input = document.querySelector(target)
         return (input.getAttribute('aria-describedby') || '').split(' ').filter(Boolean)
@@ -2694,7 +3018,7 @@ test.describe('semantic forms', () => {
       expect(await description('#help-a')).toBe('Pick as many as you like.')
       expect(await description('#help-b')).toBe('Pick as many as you like.')
 
-      // the help icon keeps its tooltip for a mouse
+      // the help icon has its title for a mouse
       await expect(page.locator('#help-form span.help').first()).toHaveAttribute('title', /.+/)
     })
 

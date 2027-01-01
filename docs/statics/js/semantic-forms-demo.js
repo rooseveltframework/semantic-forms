@@ -1,26 +1,22 @@
-// prevent forms from going anywhere
-const forms = document.querySelectorAll('form')
-for (const form of forms) form.addEventListener('submit', e => e.preventDefault())
+// keep the forms from being sent anywhere
+for (const form of document.querySelectorAll('form')) form.addEventListener('submit', event => event.preventDefault())
 
-// enable green button easter egg
-const greenButtons = document.querySelectorAll('input[type="image"]')
-for (const button of greenButtons) {
-  button.addEventListener('click', (e) => {
-    e.preventDefault()
+// green button easter egg
+for (const button of document.querySelectorAll('input[type="image"]')) {
+  button.addEventListener('click', event => {
+    event.preventDefault()
     window.alert('GREEN!!!')
   })
 }
 
-// the demo shows every widget twice, once enhanced by javascript and once with the lowFlow class that switches those enhancements off. this toggle picks which of the two is on screen
+// the full demo has each widget twice, once enhanced and once with the lowFlow class. this toggle picks which ones are on screen
 const flowToggle = document.querySelector('#low_flow_view')
 if (flowToggle) {
   const showLowFlow = () => {
     document.body.classList.toggle('lowFlowView', flowToggle.checked)
 
-    // the two copies of each section have different ids, so the contents links have to follow whichever one is being shown. they start out pointing at the unenhanced sections, which are the ones a visitor without javascript sees
-    for (const link of document.querySelectorAll('[data-section]')) {
-      link.href = `#${flowToggle.checked ? 'low-flow-' : ''}${link.dataset.section}`
-    }
+    // the two copies of a section have different ids. without javascript, the contents link to the lowFlow ones
+    for (const link of document.querySelectorAll('[data-section]')) link.href = `#${flowToggle.checked ? 'low-flow-' : ''}${link.dataset.section}`
   }
 
   flowToggle.addEventListener('change', showLowFlow)

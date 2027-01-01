@@ -1,6 +1,9 @@
 @use 'layoutScope.scss' as *;
 
-// the column classes size and place fields in the grid layout, so like the grid itself they do not apply inside a customLayout element: see layoutScope.scss
+@function columns($count) {
+  @return repeat($count, minmax(var(--semanticFormsInputMinWidth), var(--semanticFormsInputColumnMaxWidth)));
+}
+
 .semanticForms {
   div#{$notCustomLayout} {
     &[class*=colspan-] {
@@ -11,48 +14,19 @@
       grid-column: 1 / -1;
     }
 
-    &.colspan-5 {
-      grid-column-end: span 5;
-    }
+    // colspan-# is how many columns wide a field is, and col-# is the column it starts in
+    @for $i from 5 through 1 {
+      &.colspan-#{$i} {
+        grid-column-end: span $i;
+      }
 
-    &.colspan-4 {
-      grid-column-end: span 4;
-    }
-
-    &.colspan-3 {
-      grid-column-end: span 3;
-    }
-
-    &.colspan-2 {
-      grid-column-end: span 2;
-    }
-
-    &.colspan-1 {
-      grid-column-end: span 1;
-    }
-
-    // col-# places a field in a particular column. the colspan rules above put their span on grid-column-end rather than the shorthand, so setting the start here does not undo it: colspan decides how wide the field is and col decides which column it starts in
-    &.col-5 {
-      grid-column-start: 5;
-    }
-
-    &.col-4 {
-      grid-column-start: 4;
-    }
-
-    &.col-3 {
-      grid-column-start: 3;
-    }
-
-    &.col-2 {
-      grid-column-start: 2;
-    }
-
-    &.col-1 {
-      grid-column-start: 1;
+      &.col-#{$i} {
+        grid-column-start: $i;
+      }
     }
   }
 
+  // on a fieldset or a <dl>, colspan-# is how many columns the grid has
   fieldset[class*=colspan-] dl#{$notCustomLayout},
   dl[class*='colspan-']#{$notCustomLayout} {
     div {
@@ -62,254 +36,75 @@
 
   fieldset.colspan-full dl#{$notCustomLayout},
   dl.colspan-full#{$notCustomLayout} {
-    grid-template-columns: repeat(auto-fit, minmax(var(--semanticFormsInputMinWidth), var(--semanticFormsInputColumnMaxWidth)));
+    grid-template-columns: columns(auto-fit);
   }
 
-  fieldset.colspan-5 dl#{$notCustomLayout},
-  dl.colspan-5#{$notCustomLayout} {
-    grid-template-columns: repeat(5, minmax(var(--semanticFormsInputMinWidth), var(--semanticFormsInputColumnMaxWidth)));
-  }
+  @for $count from 5 through 1 {
+    fieldset.colspan-#{$count} dl#{$notCustomLayout},
+    dl.colspan-#{$count}#{$notCustomLayout} {
+      grid-template-columns: columns($count);
 
-  fieldset.colspan-4 dl#{$notCustomLayout},
-  dl.colspan-4#{$notCustomLayout} {
-    grid-template-columns: repeat(4, minmax(var(--semanticFormsInputMinWidth), var(--semanticFormsInputColumnMaxWidth)));
-  }
-
-  fieldset.colspan-3 dl#{$notCustomLayout},
-  dl.colspan-3#{$notCustomLayout} {
-    grid-template-columns: repeat(3, minmax(var(--semanticFormsInputMinWidth), var(--semanticFormsInputColumnMaxWidth)));
-  }
-
-  fieldset.colspan-2 dl#{$notCustomLayout},
-  dl.colspan-2#{$notCustomLayout} {
-    grid-template-columns: repeat(2, minmax(var(--semanticFormsInputMinWidth), var(--semanticFormsInputColumnMaxWidth)));
-  }
-
-  fieldset.colspan-1 dl#{$notCustomLayout},
-  dl.colspan-1#{$notCustomLayout} {
-    grid-template-columns: repeat(1, minmax(var(--semanticFormsInputMinWidth), var(--semanticFormsInputColumnMaxWidth)));
-  }
-
-  fieldset.colspan-1 dl#{$notCustomLayout},
-  dl.colspan-1#{$notCustomLayout} {
-    dt:nth-of-type(n + 1),
-    dd:nth-of-type(n + 1) {
-      grid-column: 1;
-    }
-  }
-
-  fieldset.colspan-2 dl#{$notCustomLayout},
-  dl.colspan-2#{$notCustomLayout} {
-    dt:nth-of-type(2n + 1),
-    dd:nth-of-type(2n + 1) {
-      grid-column: 1;
-    }
-
-    dt:nth-of-type(2n + 2),
-    dd:nth-of-type(2n + 2) {
-      grid-column: 2;
-    }
-  }
-
-  fieldset.colspan-3 dl#{$notCustomLayout},
-  dl.colspan-3#{$notCustomLayout} {
-    dt:nth-of-type(3n + 1),
-    dd:nth-of-type(3n + 1) {
-      grid-column: 1;
-    }
-
-    dt:nth-of-type(3n + 2),
-    dd:nth-of-type(3n + 2) {
-      grid-column: 2;
-    }
-
-    dt:nth-of-type(3n + 3),
-    dd:nth-of-type(3n + 3) {
-      grid-column: 3;
-    }
-  }
-
-  fieldset.colspan-4 dl#{$notCustomLayout},
-  dl.colspan-4#{$notCustomLayout} {
-    dt:nth-of-type(4n + 1),
-    dd:nth-of-type(4n + 1) {
-      grid-column: 1;
-    }
-
-    dt:nth-of-type(4n + 2),
-    dd:nth-of-type(4n + 2) {
-      grid-column: 2;
-    }
-
-    dt:nth-of-type(4n + 3),
-    dd:nth-of-type(4n + 3) {
-      grid-column: 3;
-    }
-
-    dt:nth-of-type(4n + 4),
-    dd:nth-of-type(4n + 4) {
-      grid-column: 4;
-    }
-  }
-
-  fieldset.colspan-5 dl#{$notCustomLayout},
-  dl.colspan-5#{$notCustomLayout} {
-    dt:nth-of-type(5n + 1),
-    dd:nth-of-type(5n + 1) {
-      grid-column: 1;
-    }
-
-    dt:nth-of-type(5n + 2),
-    dd:nth-of-type(5n + 2) {
-      grid-column: 2;
-    }
-
-    dt:nth-of-type(5n + 3),
-    dd:nth-of-type(5n + 3) {
-      grid-column: 3;
-    }
-
-    dt:nth-of-type(5n + 4),
-    dd:nth-of-type(5n + 4) {
-      grid-column: 4;
-    }
-
-    dt:nth-of-type(5n + 5),
-    dd:nth-of-type(5n + 5) {
-      grid-column: 5;
+      // where there is no <div> around a <dt> and its <dd>, this keeps the two in the same column
+      @for $i from 1 through $count {
+        dt:nth-of-type(#{$count}n + #{$i}),
+        dd:nth-of-type(#{$count}n + #{$i}) {
+          grid-column: $i;
+        }
+      }
     }
   }
 }
 
-// scoped to the library's own forms: a bare `fieldset` here would give every fieldset on the host page a container context, and the queries below would then lay out its <dl> children too
-//
-// only a form or fieldset holding a grid of fields is made a container, since it's the grid the queries lay out. a container is measured as though it were empty, so one sized by its contents, such as a form holding only a button, would otherwise shrink to nothing
+// only a form or fieldset holding a grid is a container, since a container is sized as though it were empty
 form.semanticForms:has(dl#{$notCustomLayout}),
 form.semanticForms fieldset:has(dl#{$notCustomLayout}) {
   container: semanticForm / inline-size;
 
-  // max 7 columns
-  @container semanticForm (width >= 1810px) {
-    & fieldset dl#{$notCustomLayout},
-    & dl#{$notCustomLayout} {
-      grid-template-columns: repeat(7, minmax(var(--semanticFormsInputMinWidth), var(--semanticFormsInputColumnMaxWidth)));
+  // the most columns that fit in each width
+  @each $count, $width in (
+    7: '(width >= 1810px)',
+    6: '(width >= 1550px) and (width < 1810px)',
+    5: '(width >= 1290px) and (width < 1550px)',
+    4: '(width >= 1030px) and (width < 1290px)',
+    3: '(width >= 850px) and (width < 1030px)',
+    2: '(width >= 510px) and (width < 850px)',
+    1: '(width < 510px)'
+  ) {
+    $columns: columns($count);
+
+    @if $count == 1 {
+      $columns: 1fr; // which can be narrower than a field is in a grid of several
     }
-  }
 
-  // max 6 columns
-  @container semanticForm (width >= 1550px) and (width < 1810px) {
-    & fieldset dl#{$notCustomLayout},
-    & dl#{$notCustomLayout} {
-      grid-template-columns: repeat(6, minmax(var(--semanticFormsInputMinWidth), var(--semanticFormsInputColumnMaxWidth)));
-    }
-  }
-
-  // max 5 columns
-  @container semanticForm (width >= 1290px) and (width < 1550px) {
-    & fieldset dl#{$notCustomLayout},
-    & dl#{$notCustomLayout} {
-      grid-template-columns: repeat(5, minmax(var(--semanticFormsInputMinWidth), var(--semanticFormsInputColumnMaxWidth)));
-    }
-  }
-
-  // max 4 columns
-  @container semanticForm (width >= 1030px) and (width < 1290px) {
-    & fieldset dl#{$notCustomLayout},
-    & fieldset.colspan-5 dl#{$notCustomLayout},
-    & dl#{$notCustomLayout},
-    & dl.colspan-5#{$notCustomLayout} {
-      grid-template-columns: repeat(4, minmax(var(--semanticFormsInputMinWidth), var(--semanticFormsInputColumnMaxWidth)));
-
-      div.colspan-5 {
-        grid-column-end: span 4;
+    @container semanticForm #{$width} {
+      & dl#{$notCustomLayout} {
+        grid-template-columns: $columns;
       }
 
-      div.col-5 {
-        grid-column-start: auto;
-      }
-    }
-  }
+      // a grid or field with more columns than that gets as many as fit, and a field that starts past the last one goes wherever there is room
+      @if $count < 5 {
+        @for $i from $count + 1 through 5 {
+          & fieldset.colspan-#{$i} dl#{$notCustomLayout},
+          & dl.colspan-#{$i}#{$notCustomLayout} {
+            grid-template-columns: $columns;
+          }
 
-  // max 3 columns
-  @container semanticForm (width >= 850px) and (width < 1030px) {
-    & fieldset dl#{$notCustomLayout},
-    & fieldset.colspan-4 dl#{$notCustomLayout},
-    & fieldset.colspan-5 dl#{$notCustomLayout},
-    & dl#{$notCustomLayout},
-    & dl.colspan-4#{$notCustomLayout},
-    & dl.colspan-5#{$notCustomLayout} {
-      grid-template-columns: repeat(3, minmax(var(--semanticFormsInputMinWidth), var(--semanticFormsInputColumnMaxWidth)));
+          & dl#{$notCustomLayout} div {
+            &.colspan-#{$i} {
+              grid-column-end: span $count;
+            }
 
-      div.colspan-4,
-      div.colspan-5 {
-        grid-column-end: span 3;
-      }
-
-      div.col-4,
-      div.col-5 {
-        grid-column-start: auto;
-      }
-    }
-  }
-
-  // max 2 columns
-  @container semanticForm (width >= 510px) and (width < 850px) {
-    & fieldset dl#{$notCustomLayout},
-    & fieldset.colspan-3 dl#{$notCustomLayout},
-    & fieldset.colspan-4 dl#{$notCustomLayout},
-    & fieldset.colspan-5 dl#{$notCustomLayout},
-    & dl#{$notCustomLayout},
-    & dl.colspan-3#{$notCustomLayout},
-    & dl.colspan-4#{$notCustomLayout},
-    & dl.colspan-5#{$notCustomLayout} {
-      grid-template-columns: repeat(2, minmax(var(--semanticFormsInputMinWidth), var(--semanticFormsInputColumnMaxWidth)));
-
-      div.colspan-3,
-      div.colspan-4,
-      div.colspan-5 {
-        grid-column-end: span 2;
-      }
-
-      div.col-3,
-      div.col-4,
-      div.col-5 {
-        grid-column-start: auto;
-      }
-    }
-  }
-
-  // max 1 column
-  @container semanticForm (width < 510px) {
-    & fieldset dl#{$notCustomLayout},
-    & fieldset.colspan-2 dl#{$notCustomLayout},
-    & fieldset.colspan-3 dl#{$notCustomLayout},
-    & fieldset.colspan-4 dl#{$notCustomLayout},
-    & fieldset.colspan-5 dl#{$notCustomLayout},
-    & dl#{$notCustomLayout},
-    & dl.colspan-2#{$notCustomLayout},
-    & dl.colspan-3#{$notCustomLayout},
-    & dl.colspan-4#{$notCustomLayout},
-    & dl.colspan-5#{$notCustomLayout} {
-      grid-template-columns: 1fr;
-
-      div.colspan-2,
-      div.colspan-3,
-      div.colspan-4,
-      div.colspan-5 {
-        grid-column-end: span 1;
-      }
-
-      div.col-2,
-      div.col-3,
-      div.col-4,
-      div.col-5 {
-        grid-column-start: auto;
+            &.col-#{$i} {
+              grid-column-start: auto;
+            }
+          }
+        }
       }
     }
   }
 }
 
-// a dialog or popover is sized by its contents, so a form in one is not made a container, which would shrink the dialog to nothing. its grid of fields lays itself out by the width it's given, as the base grid does
+// a dialog or popover is sized by its contents, which a container would shrink to nothing
 :is(dialog, [popover]) form.semanticForms:has(dl#{$notCustomLayout}),
 :is(dialog, [popover]) form.semanticForms fieldset:has(dl#{$notCustomLayout}) {
   container-type: normal;

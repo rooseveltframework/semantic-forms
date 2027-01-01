@@ -1,51 +1,21 @@
-const rooseveltConfig = require('roosevelt/config')
-
 module.exports = {
   makeBuildArtifacts: 'staticsOnly',
   http: {
     port: 6588
   },
-  viewEngine: [
-    'html:teddy'
-  ],
+  viewEngine: ['html:teddy'],
   css: {
-    sourcePath: 'css',
     compiler: {
       enable: true,
-      module: 'sass',
-      options: {}
-    },
-    output: 'css',
-    versionFile: null
+      module: 'sass'
+    }
   },
   js: {
-    sourcePath: 'js',
     bundler: {
       enable: true,
-      module: 'webpack'
+      module: 'esbuild'
     },
-    bundles: [
-      {
-        config: {
-          entry: rooseveltConfig.ref(param => `${param.js.sourcePath}/semantic-forms-main.js`),
-          output: {
-            path: rooseveltConfig.ref(param => `${param.publicFolder}/js`),
-            filename: 'semantic-forms-main.js'
-          },
-          resolve: {
-            alias: {
-              fs: false,
-              path: false
-            },
-            modules: [
-              rooseveltConfig.ref(param => `${param.js.sourcePath}`),
-              rooseveltConfig.ref(param => `${param.buildFolder}/js`),
-              rooseveltConfig.ref(param => `${param.appDir}`),
-              'node_modules'
-            ]
-          }
-        }
-      }
-    ]
-  }
+    bundles: ['stylesheet-errors.js', 'semantic-forms-main.js']
+  },
+  copy: ['node_modules/highlight.js/styles/github-adaptive.min.css:css/highlight.js.css'] // the colors of the code samples, which follow the page's light or dark mode
 }

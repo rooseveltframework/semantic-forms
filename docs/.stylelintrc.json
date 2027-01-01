@@ -3,6 +3,7 @@
   "rules": {
     "selector-id-pattern": null,
     "selector-class-pattern": null,
+    "custom-property-pattern": null,
     "property-no-vendor-prefix": null,
     "shorthand-property-no-redundant-values": null,
     "no-descending-specificity": null,

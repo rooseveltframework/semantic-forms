@@ -6,7 +6,7 @@
 - `npm ci`
 - Make your changes. If you want to alter the CSS, do the changes in the `.scss` files.
 - `npm run build`. The build step compiles the SCSS file into CSS.
-  - You can also run `npm run watch` automatically compiles the CSS file after a change is detected in the SCSS file.
+  - You can also run `npm run watch`, which compiles the CSS file whenever an SCSS file changes.
 - Test your changes by running `npm run dev` (or `npm run d`) and visiting http://localhost:6588/fullDemo.html. The dev server rebuilds the library and the docs site as you edit them.
 - Commit, push, open pull request.
 
@@ -22,11 +22,9 @@
 
 These compare screenshots of the demo page against committed baselines. Screenshots depend on the operating system, the browser and the installed fonts, so they run inside the official Playwright container, which pins that environment for everyone. They stay out of `npm t` so an ordinary test run does not need Docker.
 
-To run them:
-
 Do not run `npm run test-visual` directly. It renders with your fonts rather than the container's and reports differences that are not real.
 
-Install [Docker](https://www.docker.com) and [Git LFS](https://git-lfs.com), then `npm ci`, then:
+To run them, install [Docker](https://www.docker.com) and [Git LFS](https://git-lfs.com), then `npm ci`, then:
 
 ```bash
 npm run test-visual-docker
@@ -57,6 +55,6 @@ If you are a maintainer, please follow the following release procedure:
 - Add new version to CHANGELOG.
 - Paste contents of CHANGELOG into new version commit.
 - Open and merge a pull request with those changes.
-- Tag the merge commit as the a new release version number.
+- Tag the merge commit as the new release version number.
 - Publish commit to npm.
 - Submit a pull request to the Roosevelt website [following the instructions here](https://github.com/rooseveltframework/roosevelt-website/blob/main/CONTRIBUTING.md).

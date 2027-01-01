@@ -1,12 +1,12 @@
-const { test, expect } = require('@playwright/test')
+const { test, expect, watchConsole } = require('./helpers.js')
 const path = require('path')
 const fs = require('fs')
 
 const dist = path.join(__dirname, '..', 'dist')
 
-// the tooltips have to work alone, beside semantic-forms, or not at all, and in either order beside it, so each test builds a page that loads exactly the scripts it asks for in the order it asks for them. the files come straight from dist: the .cjs builds are the umd bundles that `npm run coverage` instruments, and they declare the same globals as the standalone builds
+// opens a page that loads only the scripts it is given
 //
-// scripts: a list of 'forms' and 'tooltips', loaded and called in that order. a script named twice is loaded twice, as when an app's bundle and a script tag both carry it
+// scripts: a list of 'forms' and 'tooltips', loaded and called in that order. either can be in it more than once
 const openFixture = async (page, { scripts = [], body = '', tooltipsOptions = '' }) => {
   await page.route('**/tooltip-fixture/**', route => {
     const url = new URL(route.request().url())
@@ -14,8 +14,8 @@ const openFixture = async (page, { scripts = [], body = '', tooltipsOptions = ''
     if (file === 'page.html') {
       const styles = [...new Set(scripts)].map(script => `<link rel="stylesheet" href="/tooltip-fixture/${script === 'forms' ? 'semantic-forms' : 'semantic-forms-tooltips'}.css">`).join('')
       const tags = scripts.map(script => script === 'forms'
-        ? '<script src="/tooltip-fixture/semantic-forms.cjs"></script><script>semanticForms()</script>'
-        : `<script src="/tooltip-fixture/semantic-forms-tooltips.cjs"></script><script>semanticFormsTooltips(${tooltipsOptions})</script>`).join('')
+        ? '<script src="/tooltip-fixture/semantic-forms.js"></script><script>semanticForms()</script>'
+        : `<script src="/tooltip-fixture/semantic-forms-tooltips.js"></script><script>semanticFormsTooltips(${tooltipsOptions})</script>`).join('')
       return route.fulfill({ contentType: 'text/html', body: `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Tooltips</title>${styles}</head><body style="padding: 100px">${body}${tags}</body></html>` })
     }
     return route.fulfill({ contentType: file.endsWith('.css') ? 'text/css' : 'text/javascript', body: fs.readFileSync(path.join(dist, file)) })
@@ -27,7 +27,7 @@ const tooltip = page => page.locator('#semanticFormsTooltip')
 const tooltipText = page => page.locator('#semanticFormsTooltip .semanticFormsTooltipText')
 const isOpen = page => page.evaluate(() => !!document.querySelector('#semanticFormsTooltip')?.matches(':popover-open'))
 
-// somewhere on the page with no title under it
+// to somewhere on the page with no title under it
 const moveAway = page => page.mouse.move(5, 5)
 
 const plainMarkup = `
@@ -45,17 +45,6 @@ const formMarkup = `
   </dl></form>`
 
 test.describe('tooltips', () => {
-  test.afterEach(async ({ page }) => {
-    // `npm run coverage` builds the library with istanbul counters, so their presence in the page is what says whether there is coverage to collect from this run
-    const coverage = await page.evaluate(() => window.__coverage__)
-    if (coverage) {
-      const outputDir = path.join(process.cwd(), '.nyc_output')
-      fs.mkdirSync(outputDir, { recursive: true })
-      fs.writeFileSync(path.join(outputDir, `coverage-${test.info().testId}.json`), JSON.stringify(coverage))
-    }
-    await page.close()
-  })
-
   test.describe('alone, on plain markup', () => {
     test.beforeEach(async ({ page }) => {
       await openFixture(page, { scripts: ['tooltips'], body: plainMarkup })
@@ -127,7 +116,7 @@ test.describe('tooltips', () => {
       await expect(page.locator('#icon')).not.toHaveAttribute('title')
       await expect(page.locator('#icon')).toHaveAccessibleName('Settings')
 
-      // the name is already the tooltip's text, so it isn't its description as well
+      // its name is already the tooltip's text, so that is not its description too
       await expect(page.locator('#icon')).not.toHaveAttribute('aria-describedby')
 
       await moveAway(page)
@@ -162,7 +151,7 @@ test.describe('tooltips', () => {
       await page.locator('#fits').hover()
       await page.waitForTimeout(100)
       expect(await isOpen(page)).toBe(false)
-      // its title is off all the same, so the browser doesn't show it either, and comes back when the pointer leaves
+      // its title is still off, so that the browser does not show it
       await expect(page.locator('#fits')).not.toHaveAttribute('title')
       await page.locator('#truncated').hover()
       await expect(tooltipText(page)).toHaveText('Long text that is cut short')
@@ -183,6 +172,41 @@ test.describe('tooltips', () => {
       await expect(page.locator('#plain')).not.toHaveAttribute('title')
       await moveAway(page)
       await expect(page.locator('#plain')).toHaveAttribute('title', 'Set while showing')
+    })
+
+    test('should hide when a script empties the title', async ({ page }) => {
+      await page.locator('#plain').hover()
+      await expect(tooltip(page)).toBeVisible()
+      await page.evaluate(() => { document.getElementById('plain').title = '' })
+      await expect.poll(() => isOpen(page)).toBe(false)
+    })
+
+    test('should hide when its element is removed', async ({ page }) => {
+      await page.keyboard.press('Tab')
+      await expect(tooltipText(page)).toHaveText('Plain title')
+      await page.evaluate(() => document.getElementById('plain').remove())
+      await expect.poll(() => isOpen(page)).toBe(false)
+    })
+
+    test('should keep the line breaks in a title', async ({ page }) => {
+      await page.evaluate(() => { document.getElementById('plain').title = 'One\nTwo' })
+      await page.locator('#plain').hover()
+      await expect(tooltip(page)).toBeVisible()
+      expect(await tooltipText(page).evaluate(text => text.innerText)).toBe('One\nTwo')
+    })
+
+    test('should report an unrecognized placement and use the default, and suggest a misspelled attribute', async ({ page }) => {
+      const errors = watchConsole(page, 'error')
+      const warnings = watchConsole(page, 'warning')
+      await page.evaluate(() => {
+        document.getElementById('plain').setAttribute('data-tooltip-placement', 'botom')
+        document.getElementById('icon').setAttribute('data-tooltip-placment', 'bottom')
+      })
+      await page.locator('#plain').hover()
+      await expect(tooltip(page)).toHaveAttribute('data-placement', 'top')
+      expect(errors).toEqual([expect.stringContaining('unrecognized tooltip placement, "botom". It should be one of: top, bottom, left, right.')])
+      await page.locator('#icon').hover()
+      await expect.poll(() => warnings).toEqual([expect.stringContaining('Did you mean "data-tooltip-placement"?')])
     })
 
     test('should keep an aria-describedby id added while the tooltip shows', async ({ page }) => {
@@ -223,7 +247,7 @@ test.describe('tooltips', () => {
       const fading = await tooltip(page).evaluate(element => ({ open: element.matches(':popover-open'), opacity: parseFloat(window.getComputedStyle(element).opacity) }))
       expect(fading.open).toBe(false)
 
-      // a browser that can't transition overlay takes the popover out of the top layer at once, so there is nothing left to fade
+      // a browser that cannot transition overlay hides the popover at once
       const overlay = await page.evaluate(() => window.CSS.supports('overlay: auto'))
       if (overlay) expect(fading.opacity).toBeGreaterThan(0)
     })
@@ -238,7 +262,7 @@ test.describe('tooltips', () => {
         const element = document.getElementById('edgy').getBoundingClientRect()
         return { arrow: rect.left + parseFloat(window.getComputedStyle(box, '::after').left) + 8, element: element.left + element.width / 2, box: rect.left + rect.width / 2 }
       })
-      // the tooltip's own middle is well to the right of the button, and the arrow isn't there
+      // the middle of the tooltip is well to the right of the button
       expect(box - element).toBeGreaterThan(50)
       expect(Math.abs(arrow - element)).toBeLessThan(2)
     })
@@ -267,7 +291,7 @@ test.describe('tooltips', () => {
       const [box, element] = await Promise.all([page.locator('#semanticFormsTooltip .semanticFormsTooltipBox').boundingBox(), page.locator('#edge').boundingBox()])
       expect(box.y).toBeGreaterThanOrEqual(element.y + element.height)
 
-      // where css can tell it flipped, data-side stays the side asked for and css turns the arrow. elsewhere the script measures it
+      // where css can turn the arrow around, data-side stays the side asked for
       const anchored = await page.evaluate(() => window.CSS.supports('container-type: anchored'))
       await expect(tooltip(page)).toHaveAttribute('data-side', anchored ? 'top' : 'bottom')
       const arrow = await page.locator('#semanticFormsTooltip .semanticFormsTooltipBox').evaluate(element => {
@@ -300,7 +324,7 @@ test.describe('tooltips', () => {
       await expect(tooltip(page)).toHaveCSS('opacity', '1')
       await expect(page.locator('#semanticFormsTooltip .semanticFormsTooltipFrame')).toHaveCSS('opacity', '1')
 
-      // the box's top left padding, which is drawn in the tooltip's background color if the tooltip is on top, and the dialog's white if it is under it
+      // a pixel in the box's padding, which is only the tooltip's color if the tooltip is above the dialog
       const box = await page.locator('#semanticFormsTooltip .semanticFormsTooltipBox').boundingBox()
       const shot = await page.screenshot({ clip: { x: Math.round(box.x) + 5, y: Math.round(box.y) + 2, width: 1, height: 1 } })
       const pixel = await page.evaluate(async data => {
@@ -381,6 +405,20 @@ test.describe('tooltips', () => {
       expect(await isOpen(page)).toBe(false)
     })
 
+    test('should warn about an option it does not know', async ({ page }) => {
+      const warnings = watchConsole(page, 'warning')
+      await openFixture(page, { scripts: ['tooltips'], tooltipsOptions: '{ dely: 400 }', body: plainMarkup })
+      await expect.poll(() => warnings).toEqual([expect.stringContaining('unknown tooltip option, "dely". It should be one of: root, delay, skip.')])
+    })
+
+    test('should show nothing if a script empties the title during the delay', async ({ page }) => {
+      await openFixture(page, { scripts: ['tooltips'], tooltipsOptions: '{ delay: 300 }', body: plainMarkup })
+      await page.locator('#plain').hover()
+      await page.evaluate(() => { document.getElementById('plain').title = '' })
+      await page.waitForTimeout(500)
+      expect(await isOpen(page)).toBe(false)
+    })
+
     test('should wait for the delay on keyboard focus too, and show nothing if focus leaves first', async ({ page }) => {
       await openFixture(page, { scripts: ['tooltips'], tooltipsOptions: '{ delay: 400 }', body: plainMarkup })
       await page.keyboard.press('Tab')
@@ -394,7 +432,7 @@ test.describe('tooltips', () => {
       await page.waitForTimeout(150)
       await page.keyboard.press('Tab')
       await page.waitForTimeout(500)
-      // focus is on the icon link now, whose tooltip shows; the button's never did
+      // focus is on the icon link now, and the button's tooltip never showed
       await expect(tooltipText(page)).toHaveText('Settings')
     })
 
@@ -405,6 +443,26 @@ test.describe('tooltips', () => {
       await page.locator('#semanticFormsClearButton_name').hover()
       await expect.poll(() => isOpen(page)).toBe(false)
       await expect(page.locator('#semanticFormsClearButton_name')).toHaveAttribute('title', 'Clear field')
+    })
+  })
+
+  test.describe('on a touchscreen', () => {
+    test.use({ hasTouch: true })
+
+    test('should show and hide on a tap, without waiting for the delay, and hide on a tap elsewhere', async ({ page }) => {
+      await openFixture(page, { scripts: ['tooltips'], tooltipsOptions: '{ delay: 5000 }', body: plainMarkup })
+      const button = page.locator('#plain')
+      await button.tap()
+      await expect.poll(() => isOpen(page)).toBe(true)
+      await expect(tooltipText(page)).toHaveText('Plain title')
+      await button.tap()
+      await expect.poll(() => isOpen(page)).toBe(false)
+      await expect(button).toHaveAttribute('title', 'Plain title')
+
+      await button.tap()
+      await expect.poll(() => isOpen(page)).toBe(true)
+      await page.touchscreen.tap(5, 5)
+      await expect.poll(() => isOpen(page)).toBe(false)
     })
   })
 
@@ -444,7 +502,7 @@ test.describe('tooltips', () => {
         await toggle.click()
         await expect.poll(() => isOpen(page)).toBe(false)
         await expect(page.locator('#password')).toHaveAttribute('type', 'text')
-        // the toggle set its title again on the click, and it stays off while the pointer is on the toggle
+        // the click set the title again, and it is off while the pointer is there
         await page.waitForTimeout(100)
         await expect(toggle).not.toHaveAttribute('title')
 

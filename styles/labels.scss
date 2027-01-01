@@ -1,45 +1,43 @@
 @use 'layoutScope.scss' as *;
 
-// the resting float label's line height, which its centering calculation depends on
-//
-// tall enough to hold a descender. a line height of 1.2 gives a box shorter than some fonts need for the tail of a g or a p, and the label clips its overflow in order to end long text with an ellipsis, so the tail was being cut off. the distance the label travels when it floats is written as a share of this height, and was adjusted to match, so the floated label lands exactly where it did before at any font size
-$floatLabelLineHeight: 1.5;
+$floatLabelLineHeight: 1.5; // tall enough to not cut off the tail of a g or a p
+
+// the icons after a label's text. their titles can be hovered even where the pointer goes through the label to the field
+@mixin icons {
+  span.required {
+    cursor: help;
+    pointer-events: auto;
+    color: red;
+  }
+
+  span.help {
+    display: grid;
+    place-items: center;
+    cursor: help;
+    pointer-events: auto;
+
+    svg {
+      width: 80%;
+    }
+  }
+}
 
 .semanticForms {
   input[type=checkbox] + label:first-of-type,
   input[type=radio] + label:first-of-type {
-    // the label sits beside the box rather than inside it, so it is nudged to line the words up with the middle of the box, less the measured ink offset
-    //
-    // taking the offset off once rather than twice: measured from drawn pixels in firefox and chrome on both linux and mac, one lands every one of them within half a pixel, while twice is off by a full pixel on mac, where the offset is negative and so adds padding rather than removing it
-    padding-top: calc(2px - var(--semanticFormsTextInkOffset, 0px));
+    padding-top: calc(2px - var(--semanticFormsTextInkOffset, 0px)); // in line with the middle of the box
     font-size: var(--semanticFormsInputFontSize);
     cursor: var(--semanticFormsCursor, pointer);
     display: flex;
     align-items: center;
     gap: 5px;
-
-    span.required {
-      cursor: help;
-      pointer-events: auto;
-      color: red;
-    }
-
-    span.help {
-      display: grid;
-      place-items: center;
-      cursor: help;
-      pointer-events: auto;
-
-      svg {
-        width: 80%;
-      }
-    }
+    @include icons;
   }
 
-  // the float labels are part of the grid layout, so they do not apply inside a customLayout element, where the enhancement does not add the floatLabelForm class anyway: see layoutScope.scss
   .floatLabelForm#{$notCustomLayout} {
     div {
-      dt {
+      // without a <dd> after it, there is no space above the field for the label
+      dt:where(:has(~ dd)) {
         position: relative;
 
         label {
@@ -98,12 +96,11 @@ $floatLabelLineHeight: 1.5;
           }
         }
 
-        // an empty field has no clear button, so the resting label can use the space that was kept for it rather than being cut short
+        // the label of an empty field can use the space of the clear button
         input:placeholder-shown:not(.no-float-label) ~ label:first-of-type {
           width: calc(100% - 20px);
         }
 
-        // hide float label if no-float-label class is present
         input:not([type=submit], [type=reset], [type=button], [type=image]),
         select,
         textarea {
@@ -114,7 +111,6 @@ $floatLabelLineHeight: 1.5;
         }
 
         select ~ label:first-of-type {
-          // force label to be correct color
           color: var(--semanticFormsTextColor);
         }
 
@@ -123,9 +119,6 @@ $floatLabelLineHeight: 1.5;
           margin-top: var(--semanticFormsInputTopMargin);
         }
 
-        // input label
-        //
-        // the resting label is centered on the field by measuring rather than by a fixed offset: its own box is the line height below, so half of whatever the field has left over puts it exactly in the middle. a hardcoded offset only centers the one font size it was written for, and is off by a fraction of a pixel everywhere else, which rounds to a visible pixel on a non-retina display
         label:first-of-type {
           position: absolute;
           top: calc(var(--semanticFormsInputTopMargin) + (var(--semanticFormsInputHeight) - var(--semanticFormsInputFontSize) * #{$floatLabelLineHeight}) / 2 - var(--semanticFormsTextInkOffset, 0px));
@@ -137,56 +130,28 @@ $floatLabelLineHeight: 1.5;
           font-size: var(--semanticFormsInputFontSize);
           transform-origin: left center;
           pointer-events: none;
-          transition: transform 250ms;
           cursor: text;
-
-          // the transform is what puts the label above the field, so it stays; only the travel to get there goes
-          @media (prefers-reduced-motion: reduce) {
-            transition: none;
-          }
           flex: 1;
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;
           min-width: 0;
-          // the gap on the right keeps the words clear of the clear button
-          width: calc(100% - 35px);
+          width: calc(100% - 35px); // room for the clear button
           user-select: none;
           color: var(--semanticFormsPlaceholderColor);
           touch-action: manipulation;
 
-          span.required {
-            cursor: help;
-            pointer-events: auto;
-            color: red;
+          @media (prefers-reduced-motion: no-preference) {
+            transition: transform 250ms;
           }
 
-          span.help {
-            display: grid;
-            place-items: center;
-            cursor: help;
-            pointer-events: auto;
-
-            svg {
-              width: 80%;
-            }
-          }
+          @include icons;
         }
 
-        // focus-key styles
+        // a field with a keyboard shortcut shows it while it is empty
         &:has(span.focus-key) {
-          // make room for focus key span
           label:first-of-type {
             width: calc(100% - 95px);
-          }
-
-          span.focus-key {
-            // flex rather than block, so the centering set on this element further down still applies once it is shown. as a block it sits at the top of the field instead
-            display: flex;
-
-            kbd {
-              font-family: sans-serif;
-            }
           }
 
           &:has(input:focus, select:focus, textarea:focus),
@@ -215,66 +180,34 @@ $floatLabelLineHeight: 1.5;
         textarea {
           transition: opacity 250ms;
 
-          // hide placeholder content until input is focused
+          // the label is over the placeholder until the field is focused
           &::placeholder {
             opacity: 0;
             transition: opacity 250ms;
           }
 
-          &::-moz-placeholder {
-            opacity: 0;
-            transition: opacity 250ms;
-          }
-
-          &::-webkit-input-placeholder {
-            opacity: 0;
-            transition: opacity 250ms;
-          }
-
-          &:-ms-input-placeholder {
-            opacity: 0;
-            transition: opacity 250ms;
-          }
-
-          // show placeholder content when focused
-          &:focus {
-            &::placeholder {
-              opacity: 1;
-            }
-
-            &::-moz-placeholder {
-              opacity: 1;
-            }
-
-            &::-webkit-input-placeholder {
-              opacity: 1;
-            }
-
-            &:-ms-input-placeholder {
-              opacity: 1;
-            }
+          &:focus::placeholder {
+            opacity: 1;
           }
         }
 
-        // keyboard shortcut indicator
         span.focus-key {
           color: var(--semanticFormsPlaceholderColor);
           position: absolute;
-          // spans the field and centers its own contents, which keeps it centered whatever height the shortcut text turns out to be. centering that way puts the middle of the box on the middle of the field, and the letters sit off the middle of their own box by the measured amount, so that comes off here as it does elsewhere
           top: calc(var(--semanticFormsInputTopMargin) - var(--semanticFormsTextInkOffset, 0px));
           height: var(--semanticFormsInputHeight);
           display: flex;
           align-items: center;
-          // it sits over the field, and is a hint rather than a control
           pointer-events: none;
           right: 20px;
 
           kbd {
+            font-family: sans-serif;
             line-height: 1;
           }
         }
 
-        // a number field draws its own stepper, which sits at the inner edge of the field rather than the outer one, so the hint has to clear the field's right padding as well as the stepper itself
+        // a number field has arrows on the right
         &:has(input[type=number]) {
           .focus-key {
             right: 60px;
@@ -284,23 +217,6 @@ $floatLabelLineHeight: 1.5;
         &:has(input[type=search]) {
           label:first-of-type {
             left: 32px;
-          }
-        }
-      }
-
-      // data-max-content CSS
-      &:has([data-max-content]) {
-        max-width: max-content;
-        min-width: 150px;
-
-        dd {
-          width: max-content;
-
-          input, select {
-            // this is not currently supported in FireFox or Safari, and is progressively enhanced with JS
-            field-sizing: content;
-            min-width: 150px;
-            max-width: max-content;
           }
         }
       }
